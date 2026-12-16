@@ -4,6 +4,7 @@
   "description": "Run a pinned Julia WebAssembly distribution in a browser worker.",
   "type": "module",
   "license": "MIT",
+  "publishConfig": { "access": "public" },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/JuliaWASM/ts.git",

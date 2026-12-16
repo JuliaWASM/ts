@@ -30,6 +30,7 @@ try {
     const pkg = JSON.parse(manifest);
     assert.equal(pkg.name, info.name);
     assert.equal(pkg.license, 'MIT');
+    assert.deepEqual(pkg.publishConfig, { access: 'public' });
     assert.equal(pkg.private, undefined);
     assert.equal(pkg.scripts?.postinstall, undefined);
     if (i === 1) assert.equal(pkg.peerDependencies['@julialang/juliaw'], builds[0].version);

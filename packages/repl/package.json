@@ -4,6 +4,7 @@
   "description": "Attach a Julia WebAssembly REPL to a terminal you supply.",
   "type": "module",
   "license": "MIT",
+  "publishConfig": { "access": "public" },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/JuliaWASM/ts.git",
