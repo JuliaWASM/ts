@@ -30,18 +30,15 @@ function metadataMatches(row, headers) {
     cacheMatches(row.cache, headers.get('Cache-Control'));
 }
 
-function readPublic(base, key) {
-  return fetch(new URL(key, base), { headers: { Origin: origin, 'Accept-Encoding': 'identity' },
+function readPublic(base, key, method = 'GET') {
+  return fetch(new URL(key, base), { method, headers: { Origin: origin, 'Accept-Encoding': 'identity' },
     redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(120000) });
 }
 
-async function verifyRow(base, row, { allowMissing = false } = {}) {
+async function verifyRow(base, row, expectedETag) {
   const response = await readPublic(base, row.key);
-  if (allowMissing && response.status === 404) {
-    await response.body?.cancel();
-    return false;
-  }
-  if (response.status !== 200 || !metadataMatches(row, response.headers)) {
+  if (response.status !== 200 || !metadataMatches(row, response.headers) ||
+      expectedETag && response.headers.get('ETag') !== expectedETag) {
     await response.body?.cancel();
     throw Error(`Unexpected HTTP status or metadata for ${row.key}: ${response.status}`);
   }
@@ -53,7 +50,6 @@ async function verifyRow(base, row, { allowMissing = false } = {}) {
     hash.update(chunk);
   }
   if (size !== row.size || hash.digest('hex') !== row.sha256) throw Error(`Public bytes differ for ${row.key}`);
-  return true;
 }
 
 async function verifyRange(base, row) {
@@ -153,7 +149,15 @@ async function putWithWrangler(plan, row, scratch, values) {
     }
     file = join(scratch, 'pointer.json');
     await writeFile(file, row.body);
-  } else if (await verifyRow(plan.base, row, { allowMissing: true })) return;
+  } else {
+    const current = await readPublic(plan.base, row.key, 'HEAD');
+    if (current.status === 200) {
+      if (!metadataMatches(row, current.headers)) throw Error(`Existing immutable object metadata differs: ${row.key}`);
+      await verifyRow(plan.base, row, current.headers.get('ETag'));
+      return;
+    }
+    if (current.status !== 404) throw Error(`Could not check the immutable object: ${row.key} (${current.status})`);
+  }
 
   try {
     await exec('wrangler', wranglerArgs(plan, row, file, values.jurisdiction), {
@@ -219,7 +223,11 @@ async function main() {
     throw Error(usage);
   }
   if (values.apply && (command !== 'upload' || values['dry-run'])) throw Error('Use --apply only for a real upload.');
-  if (command === 'upload' && !['wrangler', 's3'].includes(values.mode)) throw Error('Upload mode must be wrangler or s3.');
+  if (command === 'upload') {
+    if (!['wrangler', 's3'].includes(values.mode)) throw Error('Upload mode must be wrangler or s3.');
+    if (values.mode === 'wrangler' && (values.endpoint || values.profile)) throw Error('Use --mode s3 with --endpoint and --profile.');
+    if (values.mode === 's3' && values.jurisdiction) throw Error('Select the jurisdiction in the S3 endpoint.');
+  }
   const plan = await planRelease(values);
   if (command === 'plan') console.log(JSON.stringify(plan, null, 2));
   else if (values['dry-run'] || command === 'upload' && !values.apply) printRequests(command, plan, values);
