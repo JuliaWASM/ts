@@ -161,11 +161,16 @@ export function makeLoopbackWebSocket(connect, path, beforeMessage) {
         onend: () => this._finish(1006, '', false),
         onclose: () => this._finish(1006, '', false),
       }).then((conn) => {
+        if (this.readyState !== this.CONNECTING) return conn.close();
         this._conn = conn;
         this._out.attach(conn);
         this._out.send(enc.encode([`GET ${target} HTTP/1.1`, 'Host: localhost', 'Upgrade: websocket', 'Connection: Upgrade',
           `Sec-WebSocket-Key: ${key}`, 'Sec-WebSocket-Version: 13', '', ''].join('\r\n')));
-      }, (e) => { this._emit('error', new Event('error')); this._finish(1006, String(e), false); });
+      }, (e) => {
+        if (this.readyState !== this.CONNECTING) return;
+        this._emit('error', new Event('error'));
+        this._finish(1006, String(e), false);
+      });
     }
     _emit(type, ev) {
       if (!beforeMessage) return this._dispatch(type, ev);
@@ -175,11 +180,13 @@ export function makeLoopbackWebSocket(connect, path, beforeMessage) {
       }).catch(() => this._dispatch('error', new Event('error')));
     }
     _dispatch(type, ev) {
+      if (type === 'open' && this.readyState !== this.OPEN) return;
       const f = this['on' + type];
       if (typeof f === 'function') f.call(this, ev);
       this.dispatchEvent(ev);
     }
     _data(u8) {
+      if (this.readyState === this.CLOSED || (!this._open && this.readyState !== this.CONNECTING)) return;
       const b = new Uint8Array(this._buf.length + u8.length);
       b.set(this._buf); b.set(u8, this._buf.length);
       this._buf = b;
@@ -251,6 +258,7 @@ export function makeLoopbackWebSocket(connect, path, beforeMessage) {
     close(code = 1000, reason = '') {
       if (this.readyState >= 2) return;
       this.readyState = 2;
+      if (!this._open) return queueMicrotask(() => this._finish(1006, '', false));
       const r = enc.encode(reason);
       const p = new Uint8Array(2 + r.length);
       p[0] = code >> 8; p[1] = code & 255; p.set(r, 2);

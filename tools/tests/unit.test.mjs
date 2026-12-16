@@ -290,3 +290,31 @@ test('loopback HTTP rejects truncated bodies and checks the final chunk and trai
     await assert.rejects(read(chunked, body), TypeError, JSON.stringify(body));
   }
 });
+
+test('closing a connecting socket suppresses late connections and upgrades', async () => {
+  const { makeLoopbackWebSocket } = await import('../../packages/juliaw/browser/src/loopback-http.mjs');
+  for (const connected of [false, true]) {
+    const events = [];
+    let relay, writes = 0, closes = 0;
+    const Socket = makeLoopbackWebSocket(async callbacks => {
+      relay = callbacks;
+      return {
+        write(bytes) { writes++; return bytes.length; },
+        close() { closes++; relay.onclose(); },
+      };
+    }, () => '/socket');
+    const socket = new Socket('ws://127.0.0.1/');
+    for (const type of ['open', 'message', 'close']) socket.addEventListener(type, () => events.push(type));
+    if (connected) await Promise.resolve();
+    socket.close();
+    await Promise.resolve();
+    relay.ondata(new TextEncoder().encode('HTTP/1.1 101 Switching Protocols\r\n\r\n'));
+    relay.ondata(Uint8Array.of(129, 2, 79, 75));
+    relay.onend();
+    await Promise.resolve();
+    assert.deepEqual(events, ['close']);
+    assert.equal(socket.readyState, socket.CLOSED);
+    assert.equal(writes, Number(connected));
+    assert.equal(closes, 1);
+  }
+});
