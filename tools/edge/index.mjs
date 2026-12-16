@@ -159,7 +159,7 @@ async function main() {
   if (command === '--help') { console.log(usage); return; }
   const { values } = parseArgs({ args, options: {
     stage: { type: 'string' }, approved: { type: 'string' }, base: { type: 'string' }, bucket: { type: 'string' },
-    endpoint: { type: 'string' }, profile: { type: 'string' }, 'previous-dir': { type: 'string' },
+    mode: { type: 'string', default: 'wrangler' }, endpoint: { type: 'string' }, profile: { type: 'string' }, 'previous-dir': { type: 'string' },
     'dry-run': { type: 'boolean' }, promote: { type: 'boolean' },
   } });
   if (!['plan', 'upload', 'verify'].includes(command) || ['stage', 'approved', 'base', 'bucket'].some((key) => !values[key])) {

@@ -3,10 +3,11 @@ import { createReadStream } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validateDescriptor, checkPackaging } from '../../packages/juliaw/browser/src/descriptor.mjs';
+import { catalogue } from '../../packages/juliaw/browser/src/catalogue.mjs';
 import { DESCRIPTOR_LIMIT } from '../../packages/juliaw/browser/src/assets.mjs';
 import { descriptorKey, edgeBase, immutable, mutable, objectKey, validSHA, validVersion } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 
-export const publicNames = ['julia-repl', 'pluto-welcome', 'pluto-plants'];
+export const defaultBucket = 'juliawasm-dist';
 export const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 export async function identity(path) {
@@ -27,20 +28,26 @@ export async function checkFile(path, record) {
   if (record.size !== actual.size || record.sha256 !== actual.sha256) throw Error(`SHA-256 mismatch: ${path}`);
 }
 
-export async function planRelease({ stage, approved, base, bucket }) {
+export async function planRelease({ stage, approved, base, bucket = defaultBucket }) {
   base = edgeBase(base);
   if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket ?? '')) throw Error('Provide a valid R2 bucket name.');
-  const root = await realpath(stage);
   const review = JSON.parse(await readFile(approved, 'utf8'));
   if (!review || typeof review !== 'object' || Array.isArray(review)) throw Error('Expected an approved release map.');
   const entries = Object.entries(review);
-  if (!entries.length || entries.some(([name]) => !publicNames.includes(name))) throw Error('Release name is outside the public allowlist.');
-  const objects = new Map(), descriptors = [], channels = [];
+  if (!entries.length || entries.some(([name]) => !Object.hasOwn(catalogue, name))) throw Error('Release name is outside the public allowlist.');
   for (const [name, pin] of entries) {
+    const release = catalogue[name];
+    if (release.status !== 'available') throw Error(`Release is not enabled in the public catalogue: ${name}`);
     if (!pin || !validVersion(pin.version) || !validSHA(pin.sha256) || !Number.isSafeInteger(pin.size) ||
         pin.size < 1 || pin.size > DESCRIPTOR_LIMIT) throw Error(`Invalid approved pin: ${name}`);
+    const expected = release.pin;
+    if (pin.version !== expected.version || pin.sha256 !== expected.sha256 || pin.size !== expected.size ||
+        pin.url !== undefined && pin.url !== expected.url) throw Error(`Approval does not match the enabled catalogue pin: ${name}`);
+  }
+  const root = await realpath(stage);
+  const objects = new Map(), descriptors = [], channels = [];
+  for (const [name, pin] of entries) {
     const url = descriptorKey({ ...pin, name });
-    if (pin.url !== undefined && pin.url !== url) throw Error(`Unexpected release URL: ${name}`);
     const dir = join(root, name);
     const file = join(dir, 'distribution.json');
     await checkFile(file, pin);

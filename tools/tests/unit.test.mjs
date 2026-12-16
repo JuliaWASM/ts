@@ -124,7 +124,7 @@ test('edge planner rejects unknown names, stale pins, and symlinked inputs', asy
     const bytes = await readFile(sample);
     const file = join(stage, 'julia-repl/distribution.json');
     await writeFile(file, bytes);
-    await assert.rejects(planRelease(options), /SHA-256 mismatch/);
+    await assert.rejects(planRelease(options), /catalogue pin/);
     await rm(file);
     await writeFile(approved, JSON.stringify({ 'julia-repl': pin }));
     const outside = join(dir, 'outside.json');
