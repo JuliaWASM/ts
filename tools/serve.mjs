@@ -20,7 +20,7 @@ const widgets = new Set(['repl', 'editor']);
 const types = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css' };
 const pilot = 'https://mirror.example.org/julia/';
 
-async function listen(handler, port = 0) {
+export async function listen(handler, port = 0) {
   const server = createServer((request, response) => {
     handler(request, response).catch((error) => {
       if (!response.headersSent) response.writeHead(error.code === 'ENOENT' ? 404 : 500);
@@ -80,23 +80,26 @@ export async function serveMirror(plan, { port } = {}) {
   return { ...server, requests, corrupt };
 }
 
-export async function serveExamples(mirror, { port, xterm } = {}) {
+export async function serveExamples(mirror, { port, xterm, replica = mirror + 'replica/', rootFixture = false } = {}) {
   return listen(async (request, response) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') return response.writeHead(405).end();
     const target = new URL(request.url, 'http://127.0.0.1');
-    const [, example, ...parts] = target.pathname.split('/');
-    const path = parts.join('/');
+    const [, directory, ...parts] = target.pathname.split('/');
+    const atRoot = rootFixture && !demos.has(directory);
+    const example = atRoot ? 'plain' : directory;
+    const path = atRoot ? target.pathname.slice(1) : parts.join('/');
     if (!demos.has(example)) return response.writeHead(404).end();
-    if (!target.pathname.endsWith('/') && !parts.length) return response.writeHead(308, { Location: target.pathname + '/' }).end();
+    if (!atRoot && !target.pathname.endsWith('/') && !parts.length) return response.writeHead(308, { Location: target.pathname + '/' }).end();
     const headers = { 'Cache-Control': 'no-cache', 'Content-Type': types[path.split('.').at(-1)] ?? 'text/html' };
     let data;
     if (!path) {
       data = await readFile(join(root, 'examples', example, 'index.html'), 'utf8');
-      if (example === 'mirror') data = data.replace(pilot, mirror + 'replica/').replace('data-distribution=', 'data-sw="./juliaw-sw.js" data-assets="online" data-distribution=');
+      if (atRoot && target.searchParams.has('scope')) data = data.replace('src="./juliaw.js"', 'src="./juliaw.js" data-scope="/"');
+      if (example === 'mirror') data = data.replace(pilot, replica).replace('data-distribution=', 'data-sw="./juliaw-sw.js" data-assets="online" data-distribution=');
     } else if (path === 'juliaw-site.js') {
       data = await readFile(join(kit, path), 'utf8');
       data = data.replace(kitDefaultMirror, mirror)
-        .replace('mirrors = [defaultMirror]', 'mirrors = [defaultMirror, ' + JSON.stringify(mirror + 'replica/') + ']')
+        .replace('mirrors = [defaultMirror]', 'mirrors = [defaultMirror, ' + JSON.stringify(replica) + ']')
         .replace('...kitFiles]', '...kitFiles, "demo.mjs"' + (widgets.has(example) ? ', "repl.mjs", "xterm.js", "xterm.css"' : '') + ']');
     } else if (path === 'demo.mjs') data = await readFile(join(root, 'examples', demos.get(example), path));
     else if (widgets.has(example) && path === 'repl.mjs') {

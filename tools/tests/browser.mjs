@@ -7,9 +7,10 @@ import { execFile } from 'node:child_process';
 import { planRelease } from '../edge/plan.mjs';
 import { serveExamples, serveMirror } from '../serve.mjs';
 import { launch } from './driver.mjs';
+import { serveWorkerMirrors } from './worker-fixture.mjs';
 
 const { values } = parseArgs({ options: {
-  stage: { type: 'string' }, xterm: { type: 'string' },
+  stage: { type: 'string' }, xterm: { type: 'string' }, miniflare: { type: 'string' },
   chromium: { type: 'string' }, firefox: { type: 'string' }, 'offline-only': { type: 'boolean' },
 } });
 if (!values.stage || !values.xterm || (!values.chromium && !values.firefox)) {
@@ -82,8 +83,8 @@ async function run(engine) {
   const scratch = await mkdtemp(join(tmpdir(), 'juliaw-browser-'));
   let browser, app, mirror, stopped = false;
   try {
-    mirror = await serveMirror(plan);
-    app = await serveExamples(mirror.url, { xterm: values.xterm });
+    mirror = values.miniflare ? await serveWorkerMirrors(plan, scratch, values.miniflare) : await serveMirror(plan);
+    app = await serveExamples(mirror.url, { xterm: values.xterm, replica: mirror.replica });
     const profile = join(scratch, 'profile');
     await mkdir(profile);
     browser = await launch(engine, values[engine], profile);
@@ -190,6 +191,26 @@ async function run(engine) {
       await browser.reload();
       await poll(browser, visible, 'plain');
       console.log(engine, 'same-size corrupt mirror object rejected; poisoned cache evicted and repaired');
+
+      await stopSession(browser);
+      const rootApp = await serveExamples(mirror.url, { rootFixture: true });
+      try {
+        await browser.visit(rootApp.url);
+        const implicit = await poll(browser, async () => {
+          if (!window.juliaw) return { pass: false };
+          return window.juliaw.then(() => ({ error: 'Implicit root scope accepted.' }), async (error) => ({
+            pass: true, code: error.code, message: error.message, registrations: (await navigator.serviceWorker.getRegistrations()).length,
+          }));
+        });
+        assert.equal(implicit.code, 'contract');
+        assert.match(implicit.message, /explicit root scope/);
+        assert.equal(implicit.registrations, 0);
+        await browser.visit(rootApp.url + '?scope=root');
+        await poll(browser, visible, 'plain');
+        assert.equal(await browser.eval(async () => (await navigator.serviceWorker.getRegistration()).scope), rootApp.url);
+        await stopSession(browser);
+        console.log(engine, 'origin root refused by default and worked with data-scope="/"');
+      } finally { await rootApp.close(); }
     }
 
     await stopSession(browser);
@@ -210,7 +231,7 @@ async function run(engine) {
     const file = plan.objects.find(({ type }) => type === 'application/wasm');
     const rangeOf = file.file.split('/').slice(-2).join('/');
     await stopSession(browser);
-    const closed = [app.url, mirror.url];
+    const closed = [app.url, mirror.url, ...(mirror.replica ? [mirror.replica] : [])];
     await Promise.all([app.close(), mirror.close()]);
     stopped = true;
     for (const url of closed) await assert.rejects(fetch(url));

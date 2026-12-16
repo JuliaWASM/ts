@@ -12,6 +12,7 @@
   "scripts": {
     "test": "node --test tools/tests/unit.test.mjs",
     "test:edge": "node --test tools/tests/edge.test.mjs",
+    "test:worker": "node --test tools/tests/worker.test.mjs",
     "test:types": "tsc -p tools/tests/tsconfig.json",
     "test:pack": "node tools/tests/pack.mjs",
     "check:host": "node tools/host-sync.mjs",

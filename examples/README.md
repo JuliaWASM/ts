@@ -29,3 +29,5 @@ npm run test:browser -- --stage "$STAGE" --xterm "$XTERM_DIR" \
 ```
 
 Use `JULIAW_PLAYWRIGHT` to point to a separately installed Playwright module entry. Firefox uses the browser's WebDriver BiDi and needs no Playwright module. Both drivers limit test connections to loopback.
+
+To run the same browser checks with the Cloudflare Worker as the mirror, append `--miniflare "$MINIFLARE"`. Set `MINIFLARE` to the Miniflare 5 module entry from Wrangler’s dependencies. The fixture seeds local R2 from the staged planner rows and starts two loopback mirror origins.

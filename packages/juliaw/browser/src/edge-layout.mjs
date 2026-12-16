@@ -1,14 +1,11 @@
 import { mirrorBase, isRelativePath, JuliaError } from './descriptor.mjs';
 
 const formats = {
-  code: ['wasm', 'application/wasm'],
-  data: ['wasm', 'application/wasm'],
-  files: ['wasm', 'application/wasm'],
-  packaging: ['json', 'application/json'],
-  manifest: ['json', 'application/json'],
-  startup: ['jl', 'text/plain'],
-  notice: ['html', 'text/html'],
+  code: 'wasm', data: 'wasm', files: 'wasm', packaging: 'json', manifest: 'json', startup: 'jl', notice: 'html',
 };
+
+export const objectTypes = Object.freeze({ wasm: 'application/wasm', json: 'application/json',
+  jl: 'text/plain', html: 'text/html' });
 
 export const validSHA = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const validVersion = (value) => typeof value === 'string' && /^[0-9][A-Za-z0-9.-]{0,62}$/.test(value);
@@ -37,8 +34,8 @@ export function objectKey(file) {
   const format = Object.hasOwn(formats, file.role) && formats[file.role];
   if (!format || !validSHA(file.sha256) || !isRelativePath(file.path) ||
       !file.path.split('/').every((part) => /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part)) ||
-      !file.path.endsWith('.' + format[0])) {
+      !file.path.endsWith('.' + format)) {
     throw new JuliaError('contract', `File cannot be mapped to the mirror: ${file.path}`, { stage: 'verify' });
   }
-  return { key: `v1/sha256/${file.sha256}.${format[0]}`, type: format[1] };
+  return { key: `v1/sha256/${file.sha256}.${format}`, type: objectTypes[format] };
 }
