@@ -4,7 +4,7 @@ Connect a Julia session to an existing terminal. Julia runs in its own worker. Y
 
 ## Open a terminal
 
-Both packages are still unpublished on npm. Use the local workspaces or package tarballs. The loopback example server runs the widget locally. [Package archives](https://github.com/JuliaWASM/ts/blob/main/docs/README.md#packages-and-releases) · [Local examples](https://github.com/JuliaWASM/ts/blob/main/examples/README.md)
+Install with `npm install @julialang/juliaw @julialang/repl`, or use the package tarballs. The loopback example server runs the widget locally. [Package archives](https://github.com/JuliaWASM/ts/blob/main/docs/README.md#packages-and-releases) · [Local examples](https://github.com/JuliaWASM/ts/blob/main/examples/README.md)
 
 In a bundled page, use matching versions of `@julialang/repl` and its peer `@julialang/juliaw`, plus `@xterm/xterm`. Put `<div id="terminal"></div>` in the page and serve the [browser kit](https://github.com/JuliaWASM/ts/blob/main/packages/juliaw/README.md#serve-the-browser-kit) beside it. This example starts a single session. Omit the automatic loader tag.
 

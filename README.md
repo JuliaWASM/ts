@@ -4,7 +4,7 @@ Run Julia in a dedicated Web Worker. Send a command, attach a terminal, or build
 
 ## Add Julia to your website
 
-`@julialang/juliaw` and `@julialang/repl` are still unpublished on npm. Use a local workspace or unpack a release tarball. The default mirror serves the pinned REPL release. The loopback example server runs the same pages locally. [Package archives](docs/README.md#packages-and-releases) · [Local examples](examples/README.md)
+Install the kit with `npm install @julialang/juliaw` (add `@julialang/repl` for the terminal widget), or unpack a release tarball. The default mirror serves the pinned REPL release. The loopback example server runs the same pages locally. [Package archives](docs/README.md#packages-and-releases) · [Local examples](examples/README.md)
 
 For a page at `/lab/`, put the entire `browser/` kit beside `index.html`, preserving `src/` and `host/` and the three top-level files `juliaw.js`, `juliaw-sw.js` and `juliaw-site.js`. If the package is installed, copy it into your site's publish directory as follows. In an unpacked npm-format tarball, the source is `package/browser/`. In a GitHub release source tarball, use `packages/juliaw/browser/`.
 

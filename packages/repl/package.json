@@ -1,6 +1,6 @@
 {
   "name": "@julialang/repl",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Attach a Julia WebAssembly REPL to a terminal you supply.",
   "type": "module",
   "license": "MIT",
@@ -15,7 +15,7 @@
     "./package.json": "./package.json"
   },
   "types": "./src/index.d.ts",
-  "peerDependencies": { "@julialang/juliaw": "0.1.0" },
+  "peerDependencies": { "@julialang/juliaw": "0.1.1" },
   "files": ["src/", "README.md", "LICENSE.md"],
   "sideEffects": false
 }
