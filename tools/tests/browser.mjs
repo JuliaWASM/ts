@@ -10,7 +10,7 @@ import { launch } from './driver.mjs';
 
 const { values } = parseArgs({ options: {
   stage: { type: 'string' }, xterm: { type: 'string' },
-  chromium: { type: 'string' }, firefox: { type: 'string' },
+  chromium: { type: 'string' }, firefox: { type: 'string' }, 'offline-only': { type: 'boolean' },
 } });
 if (!values.stage || !values.xterm || (!values.chromium && !values.firefox)) {
   throw Error('Provide --stage DIR --xterm DIR and at least one of --chromium EXE or --firefox EXE.');
@@ -88,107 +88,109 @@ async function run(engine) {
     await mkdir(profile);
     browser = await launch(engine, values[engine], profile);
 
-    await browser.visit(app.url + 'plain/');
-    const cold = await poll(browser, visible, 'plain');
-    assert.equal(cold.isolated, false);
-    const coldGets = mirror.requests.filter(({ method }) => method === 'GET');
-    assert(coldGets.length >= 30 && coldGets.every(({ origin }) => origin === new URL(app.url).origin));
-    console.log(engine, 'one-tag first prompt and 1+1', cold.timeMs, 'ms;', coldGets.length, 'anonymous cross-origin GETs');
+    if (!values['offline-only']) {
+      await browser.visit(app.url + 'plain/');
+      const cold = await poll(browser, visible, 'plain');
+      assert.equal(cold.isolated, false);
+      const coldGets = mirror.requests.filter(({ method }) => method === 'GET');
+      assert(coldGets.length >= 30 && coldGets.every(({ origin }) => origin === new URL(app.url).origin));
+      console.log(engine, 'one-tag first prompt and 1+1', cold.timeMs, 'ms;', coldGets.length, 'anonymous cross-origin GETs');
 
-    await stopSession(browser);
-    await browser.visit(app.url + 'repl/');
-    await poll(browser, visible, 'repl');
-    await browser.eval(() => document.querySelector('.xterm-helper-textarea').focus());
-    await armCommand(browser);
-    await browser.type('1+1');
-    expectOutput((await poll(browser, () => window.commandResult)).output, /\n2\r?\n/);
-    const inputs = [
-      ['using Revise', null],
-      ['file = joinpath(homedir(), "demo.jl"); write(file, "twice(x) = 2x\\n"); includet(file)', null],
-      ['println(twice(21))', /\n42\r?\n/],
-      ['write(file, "twice(x) = 3x\\n"); nothing', null],
-      ['println(twice(21))', /\n63\r?\n/],
-    ];
-    for (const [line, expected] of inputs) {
-      const output = await send(browser, line);
-      assert.doesNotMatch(output, /ERROR:/);
-      if (expected) expectOutput(output, expected);
-    }
-    console.log(engine, 'terminal attached; 1+1 and Revise 42 → 63 at the next prompt');
+      await stopSession(browser);
+      await browser.visit(app.url + 'repl/');
+      await poll(browser, visible, 'repl');
+      await browser.eval(() => document.querySelector('.xterm-helper-textarea').focus());
+      await armCommand(browser);
+      await browser.type('1+1');
+      expectOutput((await poll(browser, () => window.commandResult)).output, /\n2\r?\n/);
+      const inputs = [
+        ['using Revise', null],
+        ['file = joinpath(homedir(), "demo.jl"); write(file, "twice(x) = 2x\\n"); includet(file)', null],
+        ['println(twice(21))', /\n42\r?\n/],
+        ['write(file, "twice(x) = 3x\\n"); nothing', null],
+        ['println(twice(21))', /\n63\r?\n/],
+      ];
+      for (const [line, expected] of inputs) {
+        const output = await send(browser, line);
+        assert.doesNotMatch(output, /ERROR:/);
+        if (expected) expectOutput(output, expected);
+      }
+      console.log(engine, 'terminal attached; 1+1 and Revise 42 → 63 at the next prompt');
 
-    assert.doesNotMatch(await send(browser, 'using Plots'), /ERROR:/);
-    await browser.eval(() => {
-      const stop = window.exampleRepl.on('display', ({ mime, bytes }) => {
-        window.plotResult = { pass: true, mime, bytes: bytes.length };
-        stop();
+      assert.doesNotMatch(await send(browser, 'using Plots'), /ERROR:/);
+      await browser.eval(() => {
+        const stop = window.exampleRepl.on('display', ({ mime, bytes }) => {
+          window.plotResult = { pass: true, mime, bytes: bytes.length };
+          stop();
+        });
       });
-    });
-    assert.doesNotMatch(await send(browser, 'display(plot(1:5, [1, 4, 9, 16, 25], label="squares"))'), /ERROR:/);
-    const plot = await poll(browser, () => window.plotResult ?? { pass: false });
-    assert.match(plot.mime, /^image\//);
-    assert(plot.bytes > 0);
-    console.log(engine, 'plot display', plot.mime, plot.bytes, 'bytes');
+      assert.doesNotMatch(await send(browser, 'display(plot(1:5, [1, 4, 9, 16, 25], label="squares"))'), /ERROR:/);
+      const plot = await poll(browser, () => window.plotResult ?? { pass: false });
+      assert.match(plot.mime, /^image\//);
+      assert(plot.bytes > 0);
+      console.log(engine, 'plot display', plot.mime, plot.bytes, 'bytes');
 
 
-    await stopSession(browser);
-    await browser.visit(app.url + 'editor/');
-    await poll(browser, visible, 'repl');
-    await browser.eval(() => {
-      const terminal = window.exampleRepl;
-      const decoder = new TextDecoder();
-      window.editorOutput = '';
-      terminal.on('output', ({ bytes }) => { window.editorOutput += decoder.decode(bytes, { stream: true }); });
-      const code = document.querySelector('#code');
-      code.select();
-      document.querySelector('#run').click();
-    });
-    await poll(browser, () => {
-      const output = window.editorOutput.replace(/\x1b\][^\x07]*(?:\x07)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
-      return { pass: output.split('\n').some((line) => line.trim() === '55'), output };
-    });
-    console.log(engine, 'editor selection returned 55');
+      await stopSession(browser);
+      await browser.visit(app.url + 'editor/');
+      await poll(browser, visible, 'repl');
+      await browser.eval(() => {
+        const terminal = window.exampleRepl;
+        const decoder = new TextDecoder();
+        window.editorOutput = '';
+        terminal.on('output', ({ bytes }) => { window.editorOutput += decoder.decode(bytes, { stream: true }); });
+        const code = document.querySelector('#code');
+        code.select();
+        document.querySelector('#run').click();
+      });
+      await poll(browser, () => {
+        const output = window.editorOutput.replace(/\x1b\][^\x07]*(?:\x07)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+        return { pass: output.split('\n').some((line) => line.trim() === '55'), output };
+      });
+      console.log(engine, 'editor selection returned 55');
 
-    await stopSession(browser);
-    await browser.visit(app.url + 'command/');
-    await poll(browser, visible, 'command');
-    console.log(engine, 'command output 42 and exit 0');
+      await stopSession(browser);
+      await browser.visit(app.url + 'command/');
+      await poll(browser, visible, 'command');
+      console.log(engine, 'command output 42 and exit 0');
 
-    const descriptor = plan.descriptors[0];
-    async function dropDescriptor() {
+      const descriptor = plan.descriptors[0];
+      async function dropDescriptor() {
+        await browser.eval(async (sha) => {
+          const cache = await caches.open('juliaw:sha256:v1');
+          for (const request of await cache.keys()) if (request.url.endsWith('/' + sha)) await cache.delete(request);
+        }, descriptor.sha256);
+      }
+      await dropDescriptor();
+      await browser.visit(app.url + 'mirror/');
+      await poll(browser, visible, 'plain');
+      assert(mirror.requests.some(({ key, prefix }) => key === descriptor.key && prefix === 'replica/'));
+      console.log(engine, 'mirror override used the replica for the same pinned descriptor');
+
+      const packaging = plan.objects.find((row) => row.type === 'application/json' && row.file.endsWith('/packaging.json'));
       await browser.eval(async (sha) => {
         const cache = await caches.open('juliaw:sha256:v1');
-        for (const request of await cache.keys()) if (request.url.endsWith('/' + sha)) await cache.delete(request);
-      }, descriptor.sha256);
+        for (const request of await cache.keys()) {
+          if (request.url.endsWith('/' + sha)) await cache.put(request, new Response('corrupt'));
+        }
+      }, packaging.sha256);
+      await stopSession(browser);
+      mirror.corrupt.add(packaging.key);
+      await browser.reload();
+      const rejected = await poll(browser, async () => {
+        if (!window.juliaw) return { pass: false };
+        return window.juliaw.then(() => ({ error: 'Corrupt mirror bytes were accepted.' }),
+          (error) => ({ pass: true, code: error.code, stage: error.stage }));
+      });
+      assert.equal(rejected.code, 'integrity');
+      assert.equal(rejected.stage, 'verify');
+      assert.equal(await browser.eval(async (sha) => !(await (await caches.open('juliaw:sha256:v1')).keys())
+        .some((request) => request.url.endsWith('/' + sha)), packaging.sha256), true);
+      mirror.corrupt.delete(packaging.key);
+      await browser.reload();
+      await poll(browser, visible, 'plain');
+      console.log(engine, 'same-size corrupt mirror object rejected; poisoned cache evicted and repaired');
     }
-    await dropDescriptor();
-    await browser.visit(app.url + 'mirror/');
-    await poll(browser, visible, 'plain');
-    assert(mirror.requests.some(({ key, prefix }) => key === descriptor.key && prefix === 'replica/'));
-    console.log(engine, 'mirror override used the replica for the same pinned descriptor');
-
-    const packaging = plan.objects.find((row) => row.type === 'application/json' && row.file.endsWith('/packaging.json'));
-    await browser.eval(async (sha) => {
-      const cache = await caches.open('juliaw:sha256:v1');
-      for (const request of await cache.keys()) {
-        if (request.url.endsWith('/' + sha)) await cache.put(request, new Response('corrupt'));
-      }
-    }, packaging.sha256);
-    await stopSession(browser);
-    mirror.corrupt.add(packaging.key);
-    await browser.reload();
-    const rejected = await poll(browser, async () => {
-      if (!window.juliaw) return { pass: false };
-      return window.juliaw.then(() => ({ error: 'Corrupt mirror bytes were accepted.' }),
-        (error) => ({ pass: true, code: error.code, stage: error.stage }));
-    });
-    assert.equal(rejected.code, 'integrity');
-    assert.equal(rejected.stage, 'verify');
-    assert.equal(await browser.eval(async (sha) => !(await (await caches.open('juliaw:sha256:v1')).keys())
-      .some((request) => request.url.endsWith('/' + sha)), packaging.sha256), true);
-    mirror.corrupt.delete(packaging.key);
-    await browser.reload();
-    await poll(browser, visible, 'plain');
-    console.log(engine, 'same-size corrupt mirror object rejected; poisoned cache evicted and repaired');
 
     await stopSession(browser);
     await browser.visit(app.url + 'offline/');
