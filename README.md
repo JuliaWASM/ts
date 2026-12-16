@@ -12,7 +12,7 @@ From this checkout, use a temporary directory and Python 3 to serve the [example
 site=$(mktemp -d)
 mkdir "$site/lab"
 cp -R packages/juliaw/browser/. "$site/lab/"
-cp packages/juliaw/LICENSE.md "$site/lab/"
+cp packages/juliaw/LICENSE.md packages/juliaw/NOTICE.md "$site/lab/"
 cp examples/production/index.html examples/production/main.mjs "$site/lab/"
 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$site"
 ```

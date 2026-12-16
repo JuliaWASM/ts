@@ -18,7 +18,7 @@ For a page without a bundler, use the [widget template](https://github.com/Julia
 npm install @julialang/juliaw @julialang/repl @xterm/xterm
 mkdir -p public/lab
 cp -R node_modules/@julialang/juliaw/browser/. public/lab/
-cp node_modules/@julialang/juliaw/LICENSE.md public/lab/
+cp node_modules/@julialang/juliaw/LICENSE.md node_modules/@julialang/juliaw/NOTICE.md public/lab/
 cp node_modules/@julialang/repl/LICENSE.md public/lab/REPL-LICENSE.md
 ```
 

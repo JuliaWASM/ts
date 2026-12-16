@@ -10,10 +10,10 @@ Use a directory such as `/lab/` that no other service worker controls. Use HTTPS
 npm install @julialang/juliaw
 mkdir -p public/lab
 cp -R node_modules/@julialang/juliaw/browser/. public/lab/
-cp node_modules/@julialang/juliaw/LICENSE.md public/lab/
+cp node_modules/@julialang/juliaw/LICENSE.md node_modules/@julialang/juliaw/NOTICE.md public/lab/
 ```
 
-Keep `src/`, `host/`, `juliaw.js`, `juliaw-sw.js` and `juliaw-site.js` together. From an unpacked npm-format tarball copy `package/browser/`. From a GitHub source archive copy `packages/juliaw/browser/`. In either case include the sibling `LICENSE.md` and retain `host/LICENSE.md`. [Package archives](contributing.md#packages-and-releases)
+Keep `src/`, `host/`, `juliaw.js`, `juliaw-sw.js` and `juliaw-site.js` together. From an unpacked npm-format tarball copy `package/browser/`. From a GitHub source archive copy `packages/juliaw/browser/`. In either case include the sibling `LICENSE.md` and `NOTICE.md` and retain `host/LICENSE.md`. [Package archives](contributing.md#packages-and-releases)
 
 Save [index.html](../examples/production/index.html) as `public/lab/index.html`.
 

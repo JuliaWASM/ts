@@ -12,7 +12,7 @@ In an empty project directory, create a page that shows when Julia accepts input
 npm install @julialang/juliaw
 mkdir -p public/lab
 cp -R node_modules/@julialang/juliaw/browser/. public/lab/
-cp node_modules/@julialang/juliaw/LICENSE.md public/lab/
+cp node_modules/@julialang/juliaw/LICENSE.md node_modules/@julialang/juliaw/NOTICE.md public/lab/
 cat > public/lab/index.html <<'HTML'
 <!doctype html>
 <meta charset="utf-8">
