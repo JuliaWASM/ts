@@ -57,14 +57,25 @@ function parseHead(text) {
 function dechunk(u8) {
   const out = [];
   let p = 0;
-  for (;;) {
+  function line() {
     let e = p;
     while (e + 1 < u8.length && !(u8[e] === 13 && u8[e + 1] === 10)) e++;
-    const size = parseInt(dec.decode(u8.subarray(p, e)).split(';')[0], 16);
-    if (!(size > 0)) break;
-    out.push(u8.subarray(e + 2, e + 2 + size));
-    p = e + 2 + size + 2;
+    if (e + 1 >= u8.length) throw new TypeError('loopback fetch: incomplete chunk line');
+    const text = dec.decode(u8.subarray(p, e));
+    p = e + 2;
+    return text;
   }
+  for (;;) {
+    const hex = line().split(';', 1)[0];
+    if (!/^[0-9a-f]+$/i.test(hex)) throw new TypeError('loopback fetch: invalid chunk size');
+    const size = Number.parseInt(hex, 16);
+    if (!size) break;
+    const end = p + size;
+    if (u8[end] !== 13 || u8[end + 1] !== 10) throw new TypeError('loopback fetch: incomplete chunk');
+    out.push(u8.subarray(p, end));
+    p = end + 2;
+  }
+  while (line() !== '') { /* Consume trailers through the final empty line. */ }
   return concat(out);
 }
 
@@ -106,10 +117,16 @@ export async function loopbackFetch(connect, input, init, pathOf = (u) => u.path
   const end = findHeaderEnd(all);
   if (end < 0) throw new TypeError('loopback fetch: incomplete response');
   const head = parseHead(dec.decode(all.subarray(0, end - 4)));
-  let payload = all.subarray(end);
-  if (/chunked/i.test(head.headers.get('transfer-encoding') ?? '')) payload = dechunk(payload);
-  else if (head.headers.has('content-length')) payload = payload.subarray(0, Number(head.headers.get('content-length')));
   const nobody = req.method === 'HEAD' || [101, 204, 205, 304].includes(head.status);
+  let payload = all.subarray(end);
+  if (!nobody) {
+    const length = head.headers.get('content-length');
+    if (/chunked/i.test(head.headers.get('transfer-encoding') ?? '')) payload = dechunk(payload);
+    else if (length !== null) {
+      if (!/^\d+$/.test(length) || Number(length) > payload.length) throw new TypeError('loopback fetch: invalid or incomplete body');
+      payload = payload.subarray(0, Number(length));
+    }
+  }
   return new Response(nobody ? null : payload, { status: head.status, statusText: head.statusText, headers: head.headers });
 }
 

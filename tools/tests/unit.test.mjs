@@ -270,3 +270,23 @@ test('loopback fetch honours cancellation before and during connect', async () =
   await assert.rejects(response, controller.signal.reason);
   assert.deepEqual([connects, writes, closes], [1, 0, 1]);
 });
+
+test('loopback HTTP rejects truncated bodies and checks the final chunk and trailers', async () => {
+  const { loopbackFetch } = await import('../../packages/juliaw/browser/src/loopback-http.mjs');
+  const read = (header, body, method = 'GET', status = '200 OK') => loopbackFetch(async callbacks => ({
+    write(bytes) {
+      callbacks.ondata(new TextEncoder().encode(`HTTP/1.1 ${status}\r\n${header}\r\n\r\n${body}`));
+      callbacks.onclose();
+      return bytes.length;
+    },
+  }), base, { method }).then(r => r.text());
+  const length = 'Content-Length: 5', chunked = 'Transfer-Encoding: chunked';
+  assert.equal(await read(length, '', 'HEAD'), '');
+  assert.equal(await read(length, '', 'GET', '304 Not Modified'), '');
+  assert.equal(await read(length, 'hello'), 'hello');
+  assert.equal(await read(chunked, '2;ext=x\r\nOK\r\n0\r\nX-End: yes\r\n\r\n'), 'OK');
+  await assert.rejects(read(length, 'OK'), TypeError);
+  for (const body of ['', '2', '5\r\nOK', '2\r\nOKxx0\r\n\r\n', '2\r\nOK\r\n', '0\r\n', '0\r\nTrailer: x\r\n', 'z\r\n\r\n']) {
+    await assert.rejects(read(chunked, body), TypeError, JSON.stringify(body));
+  }
+});
