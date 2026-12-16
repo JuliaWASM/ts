@@ -243,8 +243,18 @@ class Session {
       this.#queueBytes += size;
       return Promise.resolve();
     }
-    this.#worker.postMessage(message, transfer);
-    return Promise.resolve();
+    const error = this.#post(message, transfer, this.#state === 'booting' ? 'boot' : 'run');
+    return error ? Promise.reject(error) : Promise.resolve();
+  }
+
+  #post(message, transfer, stage) {
+    try {
+      this.#worker.postMessage(message, transfer);
+    } catch (cause) {
+      const error = workerFailure(cause, stage);
+      this.#finish({ kind: 'crash', error });
+      return error;
+    }
   }
 
   #store(op) {
@@ -343,8 +353,8 @@ class Session {
           case 'crash': fail(remoteError(m.error, this.#state)); break;
         }
       };
-      worker.postMessage(wire[0], wire[1]);
-      for (const [m, t] of this.#queue.splice(0)) worker.postMessage(m, t);
+      if (this.#post(wire[0], wire[1], 'boot')) return;
+      for (const [m, t] of this.#queue.splice(0)) if (this.#post(m, t, 'boot')) return;
       this.#queueBytes = 0;
     });
     started.catch(() => {});
@@ -383,6 +393,7 @@ class Session {
     for (const call of this.#stores.values()) call.reject(new JuliaError('closed', 'the session has ended', { stage: 'store' }));
     this.#stores.clear();
     this.#queue = [];
+    this.#queueBytes = 0;
     this.#worker?.terminate();
     this.#worker = null;
     if (wasBooting && this.#bootReject) {

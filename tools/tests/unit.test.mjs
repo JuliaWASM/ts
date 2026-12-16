@@ -10,6 +10,7 @@ import { route, selection, assetBase } from '../../packages/juliaw/browser/src/s
 import { singleRange } from '../../packages/juliaw/browser/src/range.mjs';
 import { modulePrefix } from '../../packages/juliaw/bin/julia-distribution.mjs';
 import { planRelease } from '../edge/plan.mjs';
+import { createJulia } from '../../packages/juliaw/browser/src/session.mjs';
 
 const sample = new URL('../../distributions/julia-repl/distribution.json', import.meta.url);
 const descriptor = JSON.parse(await readFile(sample));
@@ -130,4 +131,35 @@ test('edge planner rejects unknown names, stale pins, and symlinked inputs', asy
     await symlink(outside, file);
     await assert.rejects(planRelease(options), /Unsafe input path/);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('initial and queued worker transfers crash and settle the session on DataCloneError', async () => {
+  for (const kind of ['initial', 'queued']) {
+    let terminated = false;
+    const stream = new ReadableStream();
+    const lock = stream.getReader();
+    const buffer = new ArrayBuffer(8);
+    const worker = {
+      postMessage(message, transfer) { structuredClone(message, { transfer }); },
+      terminate() { terminated = true; },
+    };
+    const session = createJulia({ distribution: 'https://reader.example/distribution.json', worker: () => worker,
+      files: kind === 'initial' ? { '/input': stream } : undefined });
+    try {
+      if (kind === 'queued') {
+        await session.stdin.write(buffer, { transfer: true });
+        structuredClone(buffer, { transfer: [buffer] });
+      }
+      let crash;
+      session.on('crash', (error) => { crash = error; });
+      await assert.rejects(session.boot(), { name: 'JuliaError', code: 'worker', stage: 'boot' });
+      assert.equal(session.state, 'ended');
+      const end = await session.done;
+      assert.deepEqual(end, { kind: 'crash', error: crash });
+      assert(terminated);
+    } finally {
+      lock.releaseLock();
+      await session.terminate();
+    }
+  }
 });
