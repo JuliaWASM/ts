@@ -1,6 +1,15 @@
-# Julia browser kit and distribution delivery
+# Julia browser kit
 
-Both packages are on npm: `npm install @julialang/juliaw @julialang/repl`. The workspaces and local tarballs work too. The default mirror is `https://wasm-dist.julialang.workers.dev/`. The loopback example server runs the kit locally. [Local examples](../examples/README.md) · [R2 runbook](R2.md)
+[Print 2 from a checkout](../README.md#see-julia-print-2) or [add Julia to your website](hosting.md). Install both packages with `npm install @julialang/juliaw @julialang/repl` for a terminal. The kit uses `https://wasm-dist.julialang.workers.dev/` by default.
+
+| I want to… | Guide |
+| --- | --- |
+| Choose Julia packages and inspect the build | [Distributions](distributions.md) · [REPL package versions](packages.md) |
+| Start, control or close Julia | [API reference](api.md) · [Terminal and editor](../packages/repl/README.md) |
+| Deploy a page | **[Security](security.md)** · [Website and mirror setup](hosting.md) |
+| Save files or reload offline | [Offline use, storage and updates](offline.md) |
+| Work from source or tarballs | [Contributing and releases](contributing.md) · [Loopback examples](../examples/README.md) |
+| Publish or verify mirror objects | [R2 runbook](R2.md) |
 
 ## Browser compatibility
 
@@ -12,28 +21,8 @@ Both packages are on npm: `npm install @julialang/juliaw @julialang/repl`. The w
 | Node 24 | Distribution CLI, R2 command line and development tools. Browser sessions need a dedicated Web Worker. |
 | Wasm32 | Descriptors and host contract support a separate wasm32 image. The shipped REPL pin is wasm64. |
 
-The default image needs JSPI, exception references, SIMD, bulk memory, reference types and tail calls. Serve the kit over HTTPS or loopback HTTP. Serve the dedicated worker and service worker from the page origin. A separate mirror origin needs anonymous CORS. See the [loader guide](../packages/juliaw/README.md) for CSP and first-prompt semantics.
+For these images we recommend a desktop with at least 8 GB of RAM and several GB of free memory and storage.
 
-## Caching and storage
+JSPI (JavaScript Promise Integration) lets WebAssembly suspend for asynchronous work. Memory64 and Table64 support 64-bit addressing of memory and tables. The default image also needs exception references, SIMD, bulk memory, reference types and tail calls. The kit uses Web Crypto and Web Workers. The loader checks support before fetching the large image files.
 
-The kit's service worker checks the compiled distribution pin and verifies the full size and SHA-256 of every requested object. The worker checks the descriptor and file bytes again before use. The service worker reconstructs single byte-range responses from complete objects. Images use a split code stream and separate initial data and guest files.
-
-List the exact public navigation, scripts and UI resources in the offline shell. Update the shell revision when these inputs change. On an online first visit, call `saveOffline()` and check `offlineStatus()` before depending on a disconnected reload. Both the shell and the distribution must be available. The runtime cache can be evicted by the browser. Guest homes use a separate IndexedDB store when enabled.
-
-An online session can continue with verified bytes if it runs out of storage. `saveOffline()` reports incomplete saves. A cache-only session rejects missing or corrupt bytes. The mirror controls runtime downloads and the guest package policy controls package requests.
-
-For upgrades, deploy the complete kit and its reviewed release pin together. The old service worker can finish active sessions. Close its tabs before opening a page that needs the new revision. Roll back by redeploying a previously reviewed kit and retaining its immutable objects. The kit retains verified objects and the revisioned shells in origin Cache Storage. Automated pin updates, old-release garbage collection, and integration into an existing service worker are future work.
-
-## Distribution format
-
-A source recipe declares guest launch settings, target features, startup inputs and required notices. The Node CLI reads the staged image packaging table, checks carrier and payload digests, and generates a descriptor. The [source schema](../packages/juliaw/schema/distribution-source.schema.json) and [descriptor schema](../packages/juliaw/schema/distribution.schema.json) describe their formats. A pin identifies the exact descriptor by URL, byte length and SHA-256.
-
-See [distribution sources, contents and use](distributions.md) and the [distribution catalogue](../distributions/). Large objects live separately under the content-addressed keys in the [R2 runbook](R2.md).
-
-## Packages and releases
-
-`@julialang/juliaw` exports the direct session API, browser kit APIs, `./worker`, `./descriptor`, `./osc`, the opt-in `./script` types and the distribution CLI. `@julialang/repl` adds terminal attachment and uses the matching core package as a peer. Install xterm.js separately if your app uses it.
-
-Run `npm ci`, `npm test`, `npm run test:types`, `npm run test:pack`, `npm run check:host` and `npm run check:distributions` from the workspace. Test the full image on loopback using [the example instructions](../examples/README.md). Build tarballs with `npm pack --workspace @julialang/juliaw --workspace @julialang/repl`. Verify the archive contents, new kit pin and receipt before releasing both packages together.
-
-The host snapshot licence, origin and file hashes are under [browser/host](../packages/juliaw/browser/host/). `node tools/host-sync.mjs --from "$PUBLIC_HOST_CHECKOUT" --julia "$JULIA_CHECKOUT"` compares the checked-in closure to the recorded public Git objects. Update the closure and host contract together if the ABI changes.
+Use HTTPS or loopback HTTP. Serve both workers from the page origin. A separate mirror origin needs anonymous CORS. [Security and headers](security.md) · [When is Julia ready?](api.md#when-is-julia-ready)

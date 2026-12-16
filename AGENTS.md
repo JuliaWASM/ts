@@ -1,0 +1,28 @@
+# Working on the browser kit
+
+Use Node 24. From the repository root, install with `npm ci --ignore-scripts`. For a quick manual check, [print 2 from a checkout](README.md#see-julia-print-2). For offline development, use a local stage and the [loopback fixtures](examples/README.md).
+
+## Find the change and its check
+
+| Area | Entry points | Focused check |
+| --- | --- | --- |
+| Tag, configuration, cached assets | `packages/juliaw/browser/{juliaw.js,juliaw-site.js,juliaw-sw.js}`, `src/{site,kit,kit-files}.mjs` there | `node --test --test-name-pattern='selection' tools/tests/unit.test.mjs`, then `production/` |
+| Session, descriptor, worker | `browser/src/{session,descriptor,worker}.mjs`, [protocol](packages/juliaw/PROTOCOL.md), [schemas](packages/juliaw/schema/) | `node --test tools/tests/unit.test.mjs` includes the server descriptor and HTTP/WebSocket echo fixtures. Run `npm run test:types` for declarations. |
+| Terminal and displays | `packages/repl/src/`, `examples/repl/`, `examples/editor/` | `npm run test:types`, then the browser fixture with xterm |
+| Recipe, CLI, pins | `distributions/julia-repl/`, `packages/juliaw/bin/`, `browser/src/catalogue.mjs` | `npm run check:distributions` and `npm run check:host` |
+| Mirror and Worker | `tools/edge/`, `browser/src/edge-layout.mjs`, `tools/tests/worker-fixture.mjs` | `npm run test:edge` and `npm run test:worker` |
+| Packaging | Both workspace manifests and `tools/tests/pack.mjs` | `npm run test:pack` and `python3 tools/privacy-check.py` |
+
+For edge and Worker coverage, set `JULIAW_TEST_STAGE` to the [verified stage](docs/R2.md#stage-the-first-release) containing `julia-repl/`. Set `JULIAW_MINIFLARE` to the Miniflare 5 module entry. Check skip counts. The Worker test needs both inputs. For browser runs set `JULIAW_PLAYWRIGHT` to Playwright’s module entry or install Playwright locally.
+
+```sh
+npm run test:browser -- --stage "$JULIAW_TEST_STAGE" --xterm "$XTERM_DIR" \
+  --chromium "$CHROMIUM" --firefox "$FIREFOX"
+```
+
+## Release invariants
+
+- Ship matching workspace versions and an exact core peer. Keep host hashes, ABI, worker protocol, kit file list, types and package contents aligned. Bump the shell revision when its assets change.
+- Preserve the exact approved descriptor bytes. The first REPL release used producer 0.1.0. Check the source, descriptor, catalogue, pin, notices and approval together. Keep images and archives out of Git.
+- Keep notebook UI and recipes in [plutow](https://github.com/JuliaPluto/plutow). The shared mirror’s Worker allows extra names independently of the bundled REPL catalogue. Follow the [deployment order](docs/R2.md#notebook-release-order).
+- Keep package README links usable outside this checkout. See [contributing and releases](docs/contributing.md) and [security](docs/security.md).
