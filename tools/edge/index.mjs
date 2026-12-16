@@ -5,14 +5,16 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs, promisify } from 'node:util';
+import { readBounded } from '../../packages/juliaw/browser/src/assets.mjs';
 import { edgeBase } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 import { checkFile, planRelease } from './plan.mjs';
 
 const exec = promisify(execFile);
 const origin = 'https://reader.example';
-const usage = `node tools/edge/index.mjs <plan|upload|verify> --stage DIR --approved FILE --base URL --bucket NAME
-Upload additionally takes --endpoint URL --profile NAME. Use --dry-run to print without writes or network.
-Upload --promote additionally takes --previous-dir DIR. Verify --promote includes the channel.`;
+const usage = `node tools/edge/index.mjs <plan|upload|verify> --stage DIR --approved FILE --base URL [--bucket NAME]
+Upload defaults to --mode wrangler and dry run. Use --apply to write, or --dry-run to print explicitly.
+S3 uses --mode s3 --endpoint URL --profile NAME. Wrangler accepts an optional --jurisdiction NAME.
+Upload --promote --apply also takes --previous-dir DIR. Verify --promote includes the channel.`;
 const rowGroups = (plan) => ['objects', 'descriptors', 'channels'].map((group) => [group, plan[group]]);
 function cacheMatches(expected, value) {
   const tokens = (header) => header.toLowerCase().split(',').map((token) => token.trim().replace(/\s*=\s*/g, '=')).sort();
@@ -28,11 +30,17 @@ function metadataMatches(row, headers) {
     cacheMatches(row.cache, headers.get('Cache-Control'));
 }
 
-async function verifyRow(base, row) {
-  const url = new URL(row.key, base);
-  const options = { headers: { Origin: origin, 'Accept-Encoding': 'identity' }, redirect: 'error',
-    credentials: 'omit', signal: AbortSignal.timeout(120000) };
-  const response = await fetch(url, options);
+function readPublic(base, key) {
+  return fetch(new URL(key, base), { headers: { Origin: origin, 'Accept-Encoding': 'identity' },
+    redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(120000) });
+}
+
+async function verifyRow(base, row, { allowMissing = false } = {}) {
+  const response = await readPublic(base, row.key);
+  if (allowMissing && response.status === 404) {
+    await response.body?.cancel();
+    return false;
+  }
   if (response.status !== 200 || !metadataMatches(row, response.headers)) {
     await response.body?.cancel();
     throw Error(`Unexpected HTTP status or metadata for ${row.key}: ${response.status}`);
@@ -45,6 +53,7 @@ async function verifyRow(base, row) {
     hash.update(chunk);
   }
   if (size !== row.size || hash.digest('hex') !== row.sha256) throw Error(`Public bytes differ for ${row.key}`);
+  return true;
 }
 
 async function verifyRange(base, row) {
@@ -124,33 +133,73 @@ async function put(s3, row, scratch, previousDir) {
     '--metadata', 'sha256=' + row.sha256, ...condition]);
 }
 
+function wranglerArgs(plan, row, file, jurisdiction) {
+  const args = ['r2', 'object', 'put', plan.bucket + '/' + row.key, '--file', file,
+    '--content-type', row.type, '--cache-control', row.cache, '--remote'];
+  if (jurisdiction) args.push('--jurisdiction', jurisdiction);
+  return args;
+}
+
+async function putWithWrangler(plan, row, scratch, values) {
+  let file = row.file;
+  if (row.body) {
+    const previous = await readPublic(plan.base, row.key);
+    if (previous.status === 200) {
+      const file = join(values['previous-dir'], row.key.split('/')[2] + '.json');
+      await writeFile(file, await readBounded(previous, { max: 4096 }), { flag: 'wx' });
+    } else {
+      await previous.body?.cancel();
+      if (previous.status !== 404) throw Error(`Could not snapshot the previous channel: ${row.key} (${previous.status})`);
+    }
+    file = join(scratch, 'pointer.json');
+    await writeFile(file, row.body);
+  } else if (await verifyRow(plan.base, row, { allowMissing: true })) return;
+
+  try {
+    await exec('wrangler', wranglerArgs(plan, row, file, values.jurisdiction), {
+      env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' },
+    });
+  } catch (error) {
+    throw Error(`Wrangler upload failed for ${row.key} (${error.code ?? 'unknown error'})`);
+  }
+}
+
 async function upload(plan, values) {
   if (values.promote && !values['previous-dir']) throw Error('Provide a fresh --previous-dir before channel promotion.');
-  const s3 = s3Client(values.endpoint, values.profile, plan.bucket);
+  const s3 = values.mode === 's3' ? s3Client(values.endpoint, values.profile, plan.bucket) : null;
   const scratch = await realpath(await mkdtemp(join(tmpdir(), 'juliaw-edge-')));
+  const write = s3 ? (row) => put(s3, row, scratch, values['previous-dir']) :
+    (row) => putWithWrangler(plan, row, scratch, values);
   try {
     if (values.promote) {
       await verify(plan, false);
       await mkdir(values['previous-dir'], { mode: 0o700 });
-      for (const row of plan.channels) await put(s3, row, scratch, values['previous-dir']);
+      for (const row of plan.channels) await write(row);
       await verify(plan, true);
     } else {
       for (const [group, rows] of rowGroups(plan).slice(0, 2)) {
-        for (const row of rows) await put(s3, row, scratch);
+        for (const row of rows) await write(row);
         console.log(`Uploaded or verified ${group}: ${rows.length}`);
       }
     }
   } finally { await rm(scratch, { recursive: true, force: true }); }
 }
 
-function printRequests(command, plan, promote) {
+const shellQuote = (value) => "'" + value.replaceAll("'", "'\"'\"'") + "'";
+
+function printRequests(command, plan, { promote, mode, jurisdiction }) {
   const include = command === 'upload' && promote ? ['channels'] :
     promote ? ['objects', 'descriptors', 'channels'] : ['objects', 'descriptors'];
-  console.log(`Dry run: ${command} ${plan.bucket} at ${plan.base}`);
+  console.log(`Dry run: ${command}${command === 'upload' ? ' (' + mode + ')' : ''} ${plan.bucket} at ${plan.base}`);
   for (const [group, rows] of rowGroups(plan)) {
     console.log(`${group}: ${rows.length} objects, ${rows.reduce((total, row) => total + row.size, 0)} bytes`);
     if (!include.includes(group)) continue;
     for (const row of rows) {
+      if (command === 'upload' && mode === 'wrangler') {
+        console.log(`# ${row.body ? 'Snapshot and replace channel' : 'Verify existing object or upload'} (${row.size} bytes, sha256=${row.sha256})`);
+        console.log('wrangler ' + wranglerArgs(plan, row, row.file ?? '<generated pointer file>', jurisdiction).map(shellQuote).join(' '));
+        continue;
+      }
       const target = command === 'upload' ? 's3://' + plan.bucket + '/' + row.key : new URL(row.key, plan.base).href;
       const operation = command === 'upload' ? (row.body ? 'conditional channel PUT' : 'conditional PUT or verify') : 'GET and verify';
       console.log(`${operation} ${target} ${row.size} sha256=${row.sha256} ${row.type} "${row.cache}"`);
@@ -163,18 +212,20 @@ async function main() {
   if (command === '--help') { console.log(usage); return; }
   const { values } = parseArgs({ args, options: {
     stage: { type: 'string' }, approved: { type: 'string' }, base: { type: 'string' }, bucket: { type: 'string' },
-    mode: { type: 'string', default: 'wrangler' }, endpoint: { type: 'string' }, profile: { type: 'string' }, 'previous-dir': { type: 'string' },
-    'dry-run': { type: 'boolean' }, promote: { type: 'boolean' },
+    mode: { type: 'string', default: 'wrangler' }, jurisdiction: { type: 'string' }, endpoint: { type: 'string' }, profile: { type: 'string' }, 'previous-dir': { type: 'string' },
+    'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, promote: { type: 'boolean' },
   } });
-  if (!['plan', 'upload', 'verify'].includes(command) || ['stage', 'approved', 'base', 'bucket'].some((key) => !values[key])) {
+  if (!['plan', 'upload', 'verify'].includes(command) || ['stage', 'approved', 'base'].some((key) => !values[key])) {
     throw Error(usage);
   }
+  if (values.apply && (command !== 'upload' || values['dry-run'])) throw Error('Use --apply only for a real upload.');
+  if (command === 'upload' && !['wrangler', 's3'].includes(values.mode)) throw Error('Upload mode must be wrangler or s3.');
   const plan = await planRelease(values);
   if (command === 'plan') console.log(JSON.stringify(plan, null, 2));
-  else if (values['dry-run']) printRequests(command, plan, values.promote);
+  else if (values['dry-run'] || command === 'upload' && !values.apply) printRequests(command, plan, values);
   else if (command === 'verify') await verify(plan, values.promote);
   else {
-    if (!values.endpoint || !values.profile) throw Error('Upload requires --endpoint and --profile.');
+    if (values.mode === 's3' && (!values.endpoint || !values.profile)) throw Error('S3 upload requires --endpoint and --profile.');
     await upload(plan, values);
   }
 }

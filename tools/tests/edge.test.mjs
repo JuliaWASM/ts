@@ -73,3 +73,19 @@ test('verifier rejects wrong or conflicting cache directives on immutable object
     });
   }
 });
+
+test('upload defaults to an offline dry run in both modes', { skip: !stage }, async () => {
+  for (const mode of ['wrangler', 's3']) {
+    const { stdout } = await exec(process.execPath, ['tools/edge/index.mjs', 'upload', '--mode', mode,
+      '--stage', stage, '--approved', approved, '--base', base], { env: { ...process.env, PATH: '' } });
+    assert.match(stdout, new RegExp('Dry run: upload \\(' + mode + '\\) juliawasm-dist'));
+    assert.equal(stdout.split('\n').filter((line) => mode === 'wrangler' ?
+      line.startsWith("wrangler 'r2' 'object' 'put'") : line.startsWith('conditional PUT')).length, 34);
+    assert.doesNotMatch(stdout, /stable\.json/);
+  }
+  const { stdout } = await exec(process.execPath, ['tools/edge/index.mjs', 'upload', '--promote',
+    '--stage', stage, '--approved', approved, '--base', base, '--bucket', 'fixture-bucket',
+    '--jurisdiction', 'eu', '--dry-run'], { env: { ...process.env, PATH: '' } });
+  assert.match(stdout, /fixture-bucket\/v1\/channels\/julia-repl\/stable\.json.*'--jurisdiction' 'eu'/);
+  assert.equal(stdout.split('\n').filter((line) => line.startsWith('wrangler ')).length, 1);
+});
