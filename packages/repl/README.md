@@ -18,6 +18,8 @@ For a page without a bundler, use the [widget template](https://github.com/Julia
 npm install @julialang/juliaw @julialang/repl @xterm/xterm
 mkdir -p public/lab
 cp -R node_modules/@julialang/juliaw/browser/. public/lab/
+cp node_modules/@julialang/juliaw/LICENSE.md public/lab/
+cp node_modules/@julialang/repl/LICENSE.md public/lab/REPL-LICENSE.md
 ```
 
 Serve the [complete kit](https://github.com/JuliaWASM/ts/blob/main/docs/hosting.md) beside the page at `/lab/`. Put `<div id="terminal"></div>` on the page and run this module after the element exists. Omit the automatic loader tag. This code starts one session.
