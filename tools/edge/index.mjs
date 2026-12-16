@@ -78,7 +78,7 @@ function s3Client(endpoint, profile, bucket) {
   if (url.pathname !== '/') throw Error('The S3 endpoint must be an origin.');
   return async (op, row, args = []) => {
     try {
-      const result = await exec('aws', ['--no-cli-pager', '--profile', profile, '--region', 'auto',
+      const result = await exec('aws', ['--no-cli-pager', '--output', 'json', '--profile', profile, '--region', 'auto',
         '--endpoint-url', url.origin, 's3api', op, '--bucket', bucket, '--key', row.key, ...args], {
         env: { ...process.env, AWS_REQUEST_CHECKSUM_CALCULATION: 'when_required', AWS_RESPONSE_CHECKSUM_VALIDATION: 'when_required' },
       });
