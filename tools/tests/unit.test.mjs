@@ -246,3 +246,27 @@ test('session routes HTTP and WebSocket over the guest relay and closes both on 
   assert.equal(ws.readyState, ws.CLOSED);
   await assert.rejects(server.fetch(base), /ended/);
 });
+
+test('loopback fetch honours cancellation before and during connect', async () => {
+  const { loopbackFetch } = await import('../../packages/juliaw/browser/src/loopback-http.mjs');
+  let connects = 0, writes = 0, closes = 0;
+  const connect = async callbacks => {
+    connects++;
+    return {
+      write(bytes) {
+        writes++;
+        callbacks.ondata(new TextEncoder().encode('HTTP/1.1 200 OK\r\n\r\n'));
+        callbacks.onend();
+        return bytes.length;
+      },
+      close() { closes++; callbacks.onclose(); },
+    };
+  };
+  await assert.rejects(loopbackFetch(connect, base, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+  assert.equal(connects, 0);
+  const controller = new AbortController();
+  const response = loopbackFetch(connect, base, { signal: controller.signal });
+  controller.abort(new Error('cancelled'));
+  await assert.rejects(response, controller.signal.reason);
+  assert.deepEqual([connects, writes, closes], [1, 0, 1]);
+});

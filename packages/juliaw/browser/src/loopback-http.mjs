@@ -72,22 +72,36 @@ function dechunk(u8) {
 // request target the server is sent (the page may sit below the root of its origin).
 export async function loopbackFetch(connect, input, init, pathOf = (u) => u.pathname + u.search) {
   const req = new Request(input, init);
-  const url = new URL(req.url);
-  const body = req.method === 'GET' || req.method === 'HEAD' ? new Uint8Array(0) : new Uint8Array(await req.arrayBuffer());
-  const lines = [`${req.method} ${pathOf(url)} HTTP/1.1`, 'Host: localhost', 'Connection: close'];
-  req.headers.forEach((v, k) => { if (!/^(host|connection|content-length)$/i.test(k)) lines.push(`${k}: ${v}`); });
-  if (body.length || !(req.method === 'GET' || req.method === 'HEAD')) lines.push(`Content-Length: ${body.length}`);
+  const { signal } = req;
+  signal.throwIfAborted();
   const chunks = [];
-  const done = new Promise((resolve, reject) => {
+  let conn;
+  const done = Promise.withResolvers();
+  const abort = () => {
+    done.reject(signal.reason);
+    conn?.close();
+  };
+  signal.addEventListener('abort', abort, { once: true });
+  async function start() {
+    const url = new URL(req.url);
+    const body = req.method === 'GET' || req.method === 'HEAD' ? new Uint8Array(0) : new Uint8Array(await req.arrayBuffer());
+    const lines = [`${req.method} ${pathOf(url)} HTTP/1.1`, 'Host: localhost', 'Connection: close'];
+    req.headers.forEach((v, k) => { if (!/^(host|connection|content-length)$/i.test(k)) lines.push(`${k}: ${v}`); });
+    if (body.length || !(req.method === 'GET' || req.method === 'HEAD')) lines.push(`Content-Length: ${body.length}`);
+    signal.throwIfAborted();
     const out = sender();
-    connect({ ondata: (u8) => chunks.push(u8), ondrain: out.pump, onend: resolve, onclose: resolve }).then((conn) => {
-      out.attach(conn);
-      out.send(enc.encode(lines.join('\r\n') + '\r\n\r\n'));
-      out.send(body);
-      req.signal?.addEventListener('abort', () => { conn.close(); reject(new DOMException('aborted', 'AbortError')); });
-    }, reject);
-  });
-  await done;
+    conn = await connect({ ondata: u8 => chunks.push(u8), ondrain: out.pump, onend: done.resolve, onclose: done.resolve });
+    if (signal.aborted) return conn.close();
+    out.attach(conn);
+    out.send(enc.encode(lines.join('\r\n') + '\r\n\r\n'));
+    out.send(body);
+  }
+  try {
+    start().catch(done.reject);
+    await done.promise;
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
   const all = concat(chunks);
   const end = findHeaderEnd(all);
   if (end < 0) throw new TypeError('loopback fetch: incomplete response');
