@@ -129,7 +129,8 @@ try {
   session.on('prompt', () => {
     const value = text.split(/\\x1b\\]133;C(?:\\x07|\\x1b\\\\)/).at(-1).split('\\x1b]133;D')[0];
     const lines = value.replace(/\\x1b\\[[0-?]*[ -/]*[@-~]/g, '').split('\\n');
-    out.textContent += lines.filter(line => !line.includes('julia> ')).join('\\n').trim() + '\\n';
+    const result = lines.filter(line => !line.includes('julia> ')).join('\\n').trim();
+    if (result) out.textContent += result + '\\n';
     text = '';
   });
   out.textContent = '';
