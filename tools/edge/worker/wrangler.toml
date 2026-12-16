@@ -6,3 +6,6 @@ workers_dev = true
 [[r2_buckets]]
 binding = "DIST"
 bucket_name = "wasm-dist"
+
+[vars]
+ADDITIONAL_RELEASES = "pluto-welcome,pluto-plants"

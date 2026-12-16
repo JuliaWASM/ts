@@ -9,6 +9,9 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 export async function localWorker(plan, scratch, module) {
   const { Miniflare } = await import(pathToFileURL(module).href);
   const mainModule = 'tools/edge/worker/index.mjs';
+  const config = await readFile(join(root, 'tools/edge/worker/wrangler.toml'), 'utf8');
+  const [, releases] = config.match(/^\[vars\]\s+ADDITIONAL_RELEASES = "([^"]+)"$/m) ?? [];
+  if (!releases) throw Error('Missing Worker release allowlist');
   const dependencies = ['catalogue', 'descriptor', 'edge-layout', 'range']
     .map((name) => 'packages/juliaw/browser/src/' + name + '.mjs');
   const modules = Object.fromEntries(await Promise.all([mainModule, ...dependencies].map(async (name) =>
@@ -18,7 +21,8 @@ export async function localWorker(plan, scratch, module) {
     enableDevRegistry: false, logRequests: false,
     workers: [{
       config: { name: 'mirror', compatibilityDate: '2026-04-01',
-        manifest: { mainModule, modulesRoot: root, modules }, env: { DIST: { type: 'r2', name: plan.bucket } } },
+        manifest: { mainModule, modulesRoot: root, modules },
+        env: { DIST: { type: 'r2', name: plan.bucket }, ADDITIONAL_RELEASES: { type: 'text', value: releases } } },
       dev: { outboundService: { type: 'node-handler', handler: () => new Response(null, { status: 403 }) } },
     }],
   });

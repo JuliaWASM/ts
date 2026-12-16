@@ -50,6 +50,29 @@ test('the Worker serves and verifies the planner layout from local R2', { skip: 
     assert.match(preflight.headers.get('Access-Control-Allow-Headers'), /Range.*If-None-Match/);
   });
 
+  await t.test('configured allowlist and frontend types for notebook releases', async () => {
+    const sha = 'a'.repeat(64);
+    for (const name of ['pluto-welcome', 'pluto-plants', 'pluto-other']) {
+      const expected = name === 'pluto-other' ? 404 : 200;
+      for (const key of [`v1/releases/${name}/1.0/${sha}/distribution.json`, `v1/channels/${name}/stable.json`]) {
+        await worker.bucket.put(key, '{}');
+        const response = await request(key, {}, 'HEAD');
+        assert.equal(response.status, expected, key);
+        if (expected === 200) assert.equal(response.headers.get('Content-Type'), 'application/json');
+      }
+    }
+    const types = { js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', html: 'text/html',
+      png: 'image/png', woff: 'font/woff', woff2: 'font/woff2' };
+    for (const [ext, type] of Object.entries(types)) {
+      const key = `v1/sha256/${sha}.${ext}`;
+      await worker.bucket.put(key, 'asset');
+      const response = await request(key);
+      assert.equal(response.status, 200, key);
+      assert.equal(response.headers.get('Content-Type'), type, key);
+      assert.equal(await response.text(), 'asset');
+    }
+  });
+
   await t.test('HEAD, ETags, ranges and representation metadata', async () => {
     const head = await request(carrier.key, {}, 'HEAD');
     assert.equal(head.status, 200);
