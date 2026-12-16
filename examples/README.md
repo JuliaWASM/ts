@@ -12,7 +12,7 @@ The server mounts the browser kit in each example's directory and configures the
 
 | Route | What to try |
 | --- | --- |
-| `production/` | Run the [website integration](../README.md#add-julia-to-your-website) with its CSP and the loopback mirror. The page displays `2`. |
+| `production/` | Run the [website integration](../README.md#add-julia-to-your-website) with its CSP and the loopback mirror. Follow the [offline steps](../README.md#save-this-page-for-offline-use), stop the server with Ctrl+C, and reload to see `2` again. |
 | `production/?mirror=replica` | Select the replica explicitly on the production loader tag. |
 | `production/repl.html` | Type `1+1` in the website's REPL widget. |
 | `plain/` | Look for `2` after the headless REPL's first prompt. |

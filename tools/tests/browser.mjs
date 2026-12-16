@@ -46,7 +46,17 @@ function visible(mode) {
 
 function productionResult() {
   const result = document.querySelector('#result')?.textContent;
-  return { pass: result === '2', error: result && !['2', 'Starting Julia…'].includes(result) ? result : null };
+  return { pass: result === '2', result, error: result && !['2', 'Starting Julia…'].includes(result) ? result : null };
+}
+
+async function checkProductionWidget(browser, url) {
+  await browser.visit(url);
+  await poll(browser, visible, 'repl');
+  await browser.type('1+1');
+  await poll(browser, () => {
+    const rows = [...document.querySelectorAll('.xterm-rows > div')];
+    return { pass: rows.some((row) => row.textContent.trim() === '2') };
+  });
 }
 
 async function armCommand(browser) {
@@ -93,9 +103,10 @@ async function run(engine) {
     const profile = join(scratch, 'profile');
     await mkdir(profile);
     browser = await launch(engine, values[engine], profile);
+    const production = app.url + 'production/';
+    const productionWidget = production + 'repl.html';
 
     if (!values['offline-only']) {
-      const production = app.url + 'production/';
       await browser.visit(production);
       await poll(browser, productionResult);
       assert.equal(await browser.eval(async () => (await navigator.serviceWorker.getRegistration()).scope), production);
@@ -224,13 +235,7 @@ async function run(engine) {
       console.log(engine, 'production data-mirror override used the replica for the pinned descriptor');
 
       await stopSession(browser);
-      await browser.visit(production + 'repl.html');
-      await poll(browser, visible, 'repl');
-      await browser.type('1+1');
-      await poll(browser, () => {
-        const rows = [...document.querySelectorAll('.xterm-rows > div')];
-        return { pass: rows.some((row) => row.textContent.trim() === '2') };
-      });
+      await checkProductionWidget(browser, productionWidget);
       console.log(engine, 'production REPL widget printed 2 under its CSP');
 
       const rootApp = await serveExamples(mirror.url, { rootFixture: true, replica: mirror.replica });
@@ -267,6 +272,15 @@ async function run(engine) {
       const note = document.querySelector('#offline').textContent;
       return { pass: note.startsWith('Julia is ready offline'), error: note && !note.startsWith('Julia is ready offline') ? note : null };
     });
+    await stopSession(browser);
+    await browser.visit(production);
+    await poll(browser, productionResult);
+    const saved = await browser.eval(async () => {
+      const { assets } = await window.juliaw;
+      await assets.saveOffline();
+      return assets.offlineStatus();
+    });
+    assert.deepEqual(saved, { complete: true, bytes: 722045552, missing: [] });
     const before = mirror.requests.length;
     const file = plan.objects.find(({ type }) => type === 'application/wasm');
     const rangeOf = file.file.split('/').slice(-2).join('/');
@@ -276,6 +290,19 @@ async function run(engine) {
     stopped = true;
     for (const url of closed) await assert.rejects(fetch(url));
     await browser.reload();
+    await poll(browser, productionResult);
+    const productionDownloads = await browser.eval(async () => {
+      const { session } = await window.juliaw;
+      return (await session.boot()).downloaded;
+    });
+    assert.equal(productionDownloads, 0);
+    console.log(engine, 'saved production page, stopped app and mirror, reloaded and printed 2 with zero downloads');
+
+    await stopSession(browser);
+    await checkProductionWidget(browser, productionWidget);
+    console.log(engine, 'saved production REPL widget printed 2 offline');
+
+    await browser.visit(app.url + 'offline/');
     const offline = await poll(browser, visible, 'plain');
     const offlineCheck = await browser.eval(async (path) => {
       const { session } = await window.juliaw;
@@ -299,7 +326,7 @@ async function run(engine) {
     assert.deepEqual(offlineDetails, { info: { complete: true, bytes: 722045552, missing: [] },
       range: 206, bytes: [0, 97, 115, 109], suffix: 206, suffixLength: 3, beyond: 416 });
     assert.equal(mirror.requests.length, before);
-    console.log(engine, 'offline reload and 1+1', offline.timeMs, 'ms; complete', offlineCheck.info.bytes, 'bytes; ranges 206/206/416');
+    console.log(engine, 'offline fixture and 1+1', offline.timeMs, 'ms; complete', offlineCheck.info.bytes, 'bytes; ranges 206/206/416');
   } finally {
     await browser?.close();
     if (!stopped) await Promise.all([app?.close(), mirror?.close()]);

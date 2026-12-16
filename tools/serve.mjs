@@ -111,7 +111,11 @@ export async function serveExamples(mirror, { port, xterm, replica = mirror + 'r
       data = await readFile(join(kit, path), 'utf8');
       data = data.replace(kitDefaultMirror, mirror)
         .replace('mirrors = [defaultMirror]', 'mirrors = [defaultMirror, ' + JSON.stringify(replica) + ']');
-      if (example !== 'production') {
+      if (example === 'production') {
+        const pageFiles = ['main.mjs'];
+        if (xterm) pageFiles.push('repl.html', 'terminal.mjs', 'repl.mjs', 'xterm.js', 'xterm.css');
+        data = data.replace('...kitFiles]', `...kitFiles, ${pageFiles.map((file) => JSON.stringify(file)).join(', ')}]`);
+      } else {
         data = data.replace('...kitFiles]', '...kitFiles, "demo.mjs"' + (widgets.has(example) ? ', "repl.mjs", "xterm.js", "xterm.css"' : '') + ']');
       }
     } else if (example === 'production' && ['main.mjs', 'repl.html', 'terminal.mjs'].includes(path)) {

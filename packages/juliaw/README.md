@@ -78,6 +78,25 @@ On the first visit, the browser downloads the page and JavaScript kit from your 
 
 Use Chromium or Firefox with WebAssembly JSPI, Memory64 and Table64. Safari support is pending. The loader probes support before fetching the large image files. [Browser compatibility](https://github.com/JuliaWASM/ts/blob/main/docs/README.md#browser-compatibility)
 
+### Save this page for offline use
+
+In your copied `juliaw-site.js`, replace the `shellRevision` and `shell` exports with these lines. The empty string caches the directory URL, and `main.mjs` caches the page's evaluation code. Add any other files the page needs by their exact paths relative to the service worker scope. Bump `shellRevision` when you update the page or kit.
+
+```js
+export const shellRevision = 'lab-1';
+export const shell = ['', ...kitFiles, 'main.mjs'];
+```
+
+Open `/lab/` online and wait for `2`. In the browser console, save the release and check its status.
+
+```js
+const { assets } = await window.juliaw;
+await assets.saveOffline();
+console.log(await assets.offlineStatus());
+```
+
+Once the status reports `complete: true`, disconnect from the network (or stop both local servers) and reload normally. The page displays `2` again in a fresh Julia session.
+
 ### Add a REPL widget
 
 Copy [repl.html](https://github.com/JuliaWASM/ts/blob/main/examples/production/repl.html) and [terminal.mjs](https://github.com/JuliaWASM/ts/blob/main/examples/production/terminal.mjs) beside the kit. Copy the matching `@julialang/repl` package's `src/index.mjs` as `repl.mjs`, then copy `lib/xterm.js` and `css/xterm.css` from an installed `@xterm/xterm` package as `xterm.js` and `xterm.css`. Include the terminal asset licence. Open `/lab/repl.html`, type `1+1`, and press Enter. The `data-start="prepare"` tag resolves `window.juliaw` to the prepared distribution so the widget can attach a terminal before it starts Julia.
@@ -87,6 +106,8 @@ Copy [repl.html](https://github.com/JuliaWASM/ts/blob/main/examples/production/r
 ```
 
 On `repl.html` add `'sha256-4o5i6sW37oEv9b7Zx5dLeveCOWJShCsUwyS2CbGPJ2w='` to `script-src` for the template's exact inline import map. Add `style-src 'self' 'unsafe-inline'` on that page for xterm's runtime styles. Keep the worker policy above. [REPL adapter](https://github.com/JuliaWASM/ts/blob/main/packages/repl/README.md)
+
+To make the widget available offline too, add `repl.html`, `terminal.mjs`, `repl.mjs`, `xterm.js` and `xterm.css` to the same `shell` list after copying them. The save from `/lab/` then covers both pages.
 
 ## Serve the browser kit
 
