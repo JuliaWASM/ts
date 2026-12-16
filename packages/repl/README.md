@@ -4,9 +4,9 @@ Connect a Julia session to an existing terminal. Julia runs in its own worker. Y
 
 ## Open a terminal
 
-Both packages are still unpublished on npm. Use the local workspaces or package tarballs. The hosted mirror is being brought up. Try the widget on loopback in the meantime. [Package archives](../../docs/README.md#packages-and-releases) · [Local examples](../../examples/README.md)
+Both packages are still unpublished on npm. Use the local workspaces or package tarballs. The hosted mirror is being brought up. Try the widget on loopback in the meantime. [Package archives](https://github.com/JuliaWASM/ts/blob/main/docs/README.md#packages-and-releases) · [Local examples](https://github.com/JuliaWASM/ts/blob/main/examples/README.md)
 
-In a bundled page, use matching versions of `@julialang/repl` and its peer `@julialang/juliaw`, plus `@xterm/xterm`. Put `<div id="terminal"></div>` in the page and serve the [browser kit](../juliaw/README.md#serve-the-browser-kit) beside it. This example starts a single session. Omit the automatic loader tag.
+In a bundled page, use matching versions of `@julialang/repl` and its peer `@julialang/juliaw`, plus `@xterm/xterm`. Put `<div id="terminal"></div>` in the page and serve the [browser kit](https://github.com/JuliaWASM/ts/blob/main/packages/juliaw/README.md#serve-the-browser-kit) beside it. This example starts a single session. Omit the automatic loader tag.
 
 ```js
 import { Terminal } from "@xterm/xterm"
@@ -49,7 +49,7 @@ For a single trusted line in a code editor, send the same text a user would ente
 await repl.stdin.write("sum(1:10)\r")
 ```
 
-The result appears in the terminal. The write promise acknowledges input. To serialize editor submissions, wait for `running` followed by `prompt`. Julia may emit prompt markers while redrawing an input line. The [editor example](../../examples/editor/) runs a selected line. Use `running` and `prompt` to update your UI. Treat terminal output as a stream with escape sequences. For structured results see the [program API proposal](../juliaw/README.md#program-api-proposal).
+The result appears in the terminal. The write promise acknowledges input. To serialize editor submissions, wait for `running` followed by `prompt`. Julia may emit prompt markers while redrawing an input line. The [editor example](https://github.com/JuliaWASM/ts/tree/main/examples/editor) runs a selected line. Use `running` and `prompt` to update your UI. Treat terminal output as a stream with escape sequences. For structured results see the [program API proposal](https://github.com/JuliaWASM/ts/blob/main/packages/juliaw/README.md#program-api-proposal).
 
 When the container changes size, resize the terminal using your layout code or the xterm fit addon. `attach` forwards terminal resize events to Julia. A custom terminal needs `cols`, `rows`, `write`, `onData` and `onResize`. It may also provide `onBinary`. Event subscriptions return objects with `dispose()`.
 
@@ -89,7 +89,7 @@ write(file, "twice(x) = 3x\n")
 twice(21)
 ```
 
-The first call returns 42. The edited method returns 63. Keep personal files under `homedir()`. The image already includes Revise. Installing additional packages requires a [package proxy](../juliaw/README.md#files-persistence-and-packages) or locally available dependencies.
+The first call returns 42. The edited method returns 63. Keep personal files under `homedir()`. The image already includes Revise. Installing additional packages requires a [package proxy](https://github.com/JuliaWASM/ts/blob/main/packages/juliaw/README.md#files-persistence-and-packages) or locally available dependencies.
 
 ## Save and close
 

@@ -4,7 +4,7 @@ Start Julia in a browser worker. Choose the code and initial filesystem by pinni
 
 ## Add Julia to your website
 
-`@julialang/juliaw` and `@julialang/repl` are still unpublished on npm. Use a local workspace or unpack a release tarball. The hosted mirror is being brought up. You can try the same pages now with the loopback example server. [Package archives](../../docs/README.md#packages-and-releases) · [Local examples](../../examples/README.md)
+`@julialang/juliaw` and `@julialang/repl` are still unpublished on npm. Use a local workspace or unpack a release tarball. The hosted mirror is being brought up. You can try the same pages now with the loopback example server. [Package archives](https://github.com/JuliaWASM/ts/blob/main/docs/README.md#packages-and-releases) · [Local examples](https://github.com/JuliaWASM/ts/blob/main/examples/README.md)
 
 For a page at `/lab/`, put the entire `browser/` kit beside `index.html`, preserving `src/` and `host/` and the three top-level files `juliaw.js`, `juliaw-sw.js` and `juliaw-site.js`. If the package is installed, copy it into your site's publish directory as follows. In an unpacked npm-format tarball, the source is `package/browser/`. In a GitHub release source tarball, use `packages/juliaw/browser/`.
 
@@ -54,7 +54,7 @@ try {
 }
 ```
 
-The tag above uses the kit's default mirror. To select a mirror explicitly, replace the loader tag with this form. To self-host, publish the pinned descriptor under `v1/releases/` and its files under `v1/sha256/` as described in the runbook. Add your base URL to `mirrors` in `juliaw-site.js` and set `data-mirror` to the same URL. [Self-host a mirror](../../docs/R2.md#serve-your-own-mirror)
+The tag above uses the kit's default mirror. To select a mirror explicitly, replace the loader tag with this form. To self-host, publish the pinned descriptor under `v1/releases/` and its files under `v1/sha256/` as described in the runbook. Add your base URL to `mirrors` in `juliaw-site.js` and set `data-mirror` to the same URL. [Self-host a mirror](https://github.com/JuliaWASM/ts/blob/main/docs/R2.md#serve-your-own-mirror)
 
 ```html
 <script type="module" src="./juliaw.js" data-mirror="https://wasm-dist.julialang.workers.dev/"></script>
@@ -72,21 +72,21 @@ Send this CSP header on the page and kit responses, including both worker script
 Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://wasm-dist.julialang.workers.dev
 ```
 
-Serve the HTML and kit files with `Cache-Control: no-cache` so browsers can revalidate the unversioned paths. Deploy the kit as a unit. Runtime objects use immutable cache headers on the mirror. [Caching and upgrades](../../docs/README.md#caching-and-storage)
+Serve the HTML and kit files with `Cache-Control: no-cache` so browsers can revalidate the unversioned paths. Deploy the kit as a unit. Runtime objects use immutable cache headers on the mirror. [Caching and upgrades](https://github.com/JuliaWASM/ts/blob/main/docs/README.md#caching-and-storage)
 
-On the first visit, the browser downloads the page and JavaScript kit from your site, plus about 720 MB from the mirror to reach the first prompt. The pinned release has a 40,478-byte descriptor and 722,005,074 bytes of files, including notices. A complete offline save stores 722,045,552 bytes of release data. On later visits with a verified copy in Cache Storage, the same pin starts a fresh Julia session with zero mirror downloads. New or evicted objects are fetched as needed. [Distribution catalogue](../../distributions/)
+On the first visit, the browser downloads the page and JavaScript kit from your site, plus about 720 MB from the mirror to reach the first prompt. The pinned release has a 40,478-byte descriptor and 722,005,074 bytes of files, including notices. A complete offline save stores 722,045,552 bytes of release data. On later visits with a verified copy in Cache Storage, the same pin starts a fresh Julia session with zero mirror downloads. New or evicted objects are fetched as needed. [Distribution catalogue](https://github.com/JuliaWASM/ts/tree/main/distributions)
 
-Use Chromium or Firefox with WebAssembly JSPI, Memory64 and Table64. Safari support is pending. The loader probes support before fetching the large image files. [Browser compatibility](../../docs/README.md#browser-compatibility)
+Use Chromium or Firefox with WebAssembly JSPI, Memory64 and Table64. Safari support is pending. The loader probes support before fetching the large image files. [Browser compatibility](https://github.com/JuliaWASM/ts/blob/main/docs/README.md#browser-compatibility)
 
 ### Add a REPL widget
 
-Copy [repl.html](../../examples/production/repl.html) and [terminal.mjs](../../examples/production/terminal.mjs) beside the kit. Copy the matching `@julialang/repl` package's `src/index.mjs` as `repl.mjs`, then copy `lib/xterm.js` and `css/xterm.css` from an installed `@xterm/xterm` package as `xterm.js` and `xterm.css`. Include the terminal asset licence. Open `/lab/repl.html`, type `1+1`, and press Enter. The `data-start="prepare"` tag resolves `window.juliaw` to the prepared distribution so the widget can attach a terminal before it starts Julia.
+Copy [repl.html](https://github.com/JuliaWASM/ts/blob/main/examples/production/repl.html) and [terminal.mjs](https://github.com/JuliaWASM/ts/blob/main/examples/production/terminal.mjs) beside the kit. Copy the matching `@julialang/repl` package's `src/index.mjs` as `repl.mjs`, then copy `lib/xterm.js` and `css/xterm.css` from an installed `@xterm/xterm` package as `xterm.js` and `xterm.css`. Include the terminal asset licence. Open `/lab/repl.html`, type `1+1`, and press Enter. The `data-start="prepare"` tag resolves `window.juliaw` to the prepared distribution so the widget can attach a terminal before it starts Julia.
 
 ```html
 <script type="module" src="./juliaw.js" data-start="prepare"></script>
 ```
 
-On `repl.html` add `'sha256-4o5i6sW37oEv9b7Zx5dLeveCOWJShCsUwyS2CbGPJ2w='` to `script-src` for the template's exact inline import map. Add `style-src 'self' 'unsafe-inline'` on that page for xterm's runtime styles. Keep the worker policy above. [REPL adapter](../repl/README.md)
+On `repl.html` add `'sha256-4o5i6sW37oEv9b7Zx5dLeveCOWJShCsUwyS2CbGPJ2w='` to `script-src` for the template's exact inline import map. Add `style-src 'self' 'unsafe-inline'` on that page for xterm's runtime styles. Keep the worker policy above. [REPL adapter](https://github.com/JuliaWASM/ts/blob/main/packages/repl/README.md)
 
 ## Serve the browser kit
 
@@ -105,7 +105,7 @@ The kit uses a service worker to verify and save files. A separate dedicated wor
 
 ## Choose a mirror
 
-Serve the pinned descriptor under `v1/releases/` and the content-addressed objects under `v1/sha256/`, using anonymous CORS for cross-origin reads. Add your base URL to the `mirrors` list in the site's `juliaw-site.js` and select it with `data-mirror` on the tag. You can also set `defaultMirror` to that URL and use the bare tag. Keep the pin unchanged when switching servers. A missing file or integrity error prevents startup. [Self-host a mirror](../../docs/R2.md#serve-your-own-mirror)
+Serve the pinned descriptor under `v1/releases/` and the content-addressed objects under `v1/sha256/`, using anonymous CORS for cross-origin reads. Add your base URL to the `mirrors` list in the site's `juliaw-site.js` and select it with `data-mirror` on the tag. You can also set `defaultMirror` to that URL and use the bare tag. Keep the pin unchanged when switching servers. A missing file or integrity error prevents startup. [Self-host a mirror](https://github.com/JuliaWASM/ts/blob/main/docs/R2.md#serve-your-own-mirror)
 
 ## Offline use
 
@@ -123,7 +123,7 @@ Test a normal reload with the network disconnected. Offline startup requires a c
 
 ## Run a command
 
-The [command example](../../examples/command/) uses the programmatic API to read a guest file, print `42`, and exit. It registers the kit against the page directory.
+The [command example](https://github.com/JuliaWASM/ts/tree/main/examples/command) uses the programmatic API to read a guest file, print `42`, and exit. It registers the kit against the page directory.
 
 ```js
 import { createJulia, prepareDistribution } from "@julialang/juliaw"
@@ -171,7 +171,7 @@ await session.boot()
 
 A descriptor URL alone trusts that server. A trusted descriptor object needs a mirror. A mirror can also be an ordered list or a function receiving a file record and returning a URL, a Response or `null`. The worker verifies file sizes and hashes. The direct cache stores verified files. Offline navigation still needs a page service worker.
 
-`createJulia` is lazy. The [command example](../../examples/command/) uses this API with the packaged service worker. Repeated `boot()` calls share startup and resolve when Julia runs. Subscribe before boot to see early output. `on` returns an unsubscribe function. Use `stdin.write` for input, `tty.resize` for terminal dimensions and `interrupt` for cooperative interruption. A long computation may delay input until Julia yields. `close` ends input and waits up to ten seconds by default. `terminate` stops immediately and can lose unsaved changes. `done` reports exit, termination or crash.
+`createJulia` is lazy. The [command example](https://github.com/JuliaWASM/ts/tree/main/examples/command) uses this API with the packaged service worker. Repeated `boot()` calls share startup and resolve when Julia runs. Subscribe before boot to see early output. `on` returns an unsubscribe function. Use `stdin.write` for input, `tty.resize` for terminal dimensions and `interrupt` for cooperative interruption. A long computation may delay input until Julia yields. `close` ends input and waits up to ten seconds by default. `terminate` stops immediately and can lose unsaved changes. `done` reports exit, termination or crash.
 
 ### Files, persistence and packages
 
@@ -191,7 +191,7 @@ The guest defaults to offline package mode. Enable the package option only with 
 
 ## Pluto distributions
 
-Pluto Welcome (`pluto-welcome`) and Plant growth (`pluto-plants`) have separate [candidate descriptors](../../distributions/). Both are **not yet served from the mirror**. Launch through the browser kit still needs a matching Pluto frontend, image-keyed depot seeding, notebook server readiness, and loopback HTTP and WebSocket routing. Their catalogue entries remain disabled until these steps pass together in both browsers.
+Pluto Welcome (`pluto-welcome`) and Plant growth (`pluto-plants`) have separate [candidate descriptors](https://github.com/JuliaWASM/ts/tree/main/distributions). Both are **not yet served from the mirror**. Launch through the browser kit still needs a matching Pluto frontend, image-keyed depot seeding, notebook server readiness, and loopback HTTP and WebSocket routing. Their catalogue entries remain disabled until these steps pass together in both browsers.
 
 ## Node 24 distribution tools
 

@@ -28,6 +28,14 @@ try {
     assert(info.files.every(({ size }) => size < 1_000_000));
     const { stdout: manifest } = await exec('tar', ['-Oxf', join(temp, info.filename), 'package/package.json']);
     const pkg = JSON.parse(manifest);
+    const { stdout: readme } = await exec('tar', ['-Oxf', join(temp, info.filename), 'package/README.md']);
+    for (const [, target] of readme.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
+      const url = new URL(target, 'https://package.invalid/archive/README.md');
+      if (url.origin === 'https://package.invalid') {
+        assert(info.files.some(({ path }) => url.pathname === '/archive/' + path),
+          `${info.name} README links outside the archive: ${target}`);
+      }
+    }
     assert.equal(pkg.name, info.name);
     assert.equal(pkg.license, 'MIT');
     assert.deepEqual(pkg.publishConfig, { access: 'public' });
