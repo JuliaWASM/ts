@@ -38,7 +38,7 @@ async function checked(response, file) {
 }
 
 async function verified(file, mirror, policy) {
-  const key = new URL(namespace + 'sha256/' + file.sha256, scope);
+  const key = new URL('/' + namespace + 'sha256/' + file.sha256, scope);
   let cache, hit;
   try {
     cache = await caches.open(fileCache);
