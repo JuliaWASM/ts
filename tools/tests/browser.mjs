@@ -40,11 +40,11 @@ function visible(mode) {
   const timeMs = Math.round(performance.getEntriesByName('julia-first-prompt').at(-1)?.startTime ?? performance.now());
   if (mode === 'command') return { pass: status === 'Julia exited successfully' && result === '42\n', status, result, error };
   if (mode === 'repl') return { pass: status === 'Julia is ready' && !!document.querySelector('.xterm'), status, error, timeMs };
-  return { pass: status === 'Julia is ready' && result === '2\n', status, result, isolated, timeMs, error };
+  return { pass: status === 'Julia is ready' && result?.split('\n').some((line) => line.trim() === '2'), status, result, isolated, timeMs, error };
 }
 
-async function send(browser, line) {
-  await browser.eval(async (line) => {
+async function armCommand(browser) {
+  await browser.eval(() => {
     const repl = window.exampleRepl;
     const decoder = new TextDecoder();
     const response = { output: '', pass: false };
@@ -55,9 +55,12 @@ async function send(browser, line) {
     const prompt = repl.on('prompt', () => {
       if (running) { run(); receive(); prompt(); response.pass = true; }
     });
-    await repl.stdin.write('\x1b[200~' + line + '\x1b[201~\r');
-    return true;
-  }, line);
+  });
+}
+
+async function send(browser, line) {
+  await armCommand(browser);
+  await browser.eval((line) => window.exampleRepl.stdin.write('\x1b[200~' + line + '\x1b[201~\r'), line);
   return (await poll(browser, () => window.commandResult)).output;
 }
 
@@ -86,7 +89,9 @@ async function run(engine) {
     await browser.visit(app.url + 'repl/');
     await poll(browser, visible, 'repl');
     await browser.eval(() => document.querySelector('.xterm-helper-textarea').focus());
-    expectOutput(await send(browser, '1+1'), /\n2\r?\n/);
+    await armCommand(browser);
+    await browser.type('1+1');
+    expectOutput((await poll(browser, () => window.commandResult)).output, /\n2\r?\n/);
     const inputs = [
       ['using Revise', null],
       ['file = joinpath(homedir(), "demo.jl"); write(file, "twice(x) = 2x\\n"); includet(file)', null],
@@ -114,7 +119,7 @@ async function run(engine) {
     });
     await poll(browser, () => {
       const output = window.editorOutput.replace(/\x1b\][^\x07]*(?:\x07)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
-      return { pass: /\n55\r?\n/.test(output), output };
+      return { pass: output.split('\n').some((line) => line.trim() === '55'), output };
     });
     console.log(engine, 'editor selection returned 55');
 

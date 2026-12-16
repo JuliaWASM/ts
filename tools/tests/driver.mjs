@@ -19,6 +19,7 @@ async function chromium(executablePath, profile) {
     visit: (url) => page.goto(url),
     reload: () => page.reload(),
     eval: (fn, arg) => page.evaluate(fn, arg),
+    async type(text) { await page.keyboard.type(text); await page.keyboard.press('Enter'); },
     close: () => browser.close(),
   };
 }
@@ -92,6 +93,10 @@ async function firefox(executable, profile) {
     return {
       visit: (url) => send('browsingContext.navigate', { context, url, wait: 'interactive' }),
       reload: () => send('browsingContext.reload', { context, wait: 'interactive' }),
+      type: (text) => send('input.performActions', { context, actions: [{
+        type: 'key', id: 'terminal-keyboard',
+        actions: [...text, '\uE007'].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }]),
+      }] }),
       async eval(fn, arg) {
         const expression = `(async () => JSON.stringify(await (${fn.toString()})(${JSON.stringify(arg)})))()`;
         const result = await send('script.evaluate', { expression, target: { context }, awaitPromise: true });
