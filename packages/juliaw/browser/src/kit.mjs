@@ -171,7 +171,7 @@ export async function prepareDistribution(options = {}) {
       const saving = deadline(abort, 600000);
       try {
         saving.throwIfAborted();
-        await wait(navigator.storage?.persist?.().catch(() => false), saving);
+        navigator.storage?.persist?.().catch(() => false);
         if (selected.assets === 'online') {
           const shell = await localFetch(new URL(site.namespace + 'shell', scope), { method: 'POST', signal: saving });
           if (!shell.ok) throw loadError('storage', 'Could not save the offline shell.');
