@@ -106,6 +106,20 @@ async function run(engine) {
     }
     console.log(engine, 'terminal attached; 1+1 and Revise 42 → 63 at the next prompt');
 
+    assert.doesNotMatch(await send(browser, 'using Plots'), /ERROR:/);
+    await browser.eval(() => {
+      const stop = window.exampleRepl.on('display', ({ mime, bytes }) => {
+        window.plotResult = { pass: true, mime, bytes: bytes.length };
+        stop();
+      });
+    });
+    assert.doesNotMatch(await send(browser, 'display(plot(1:5, [1, 4, 9, 16, 25], label="squares"))'), /ERROR:/);
+    const plot = await poll(browser, () => window.plotResult ?? { pass: false });
+    assert.match(plot.mime, /^image\//);
+    assert(plot.bytes > 0);
+    console.log(engine, 'plot display', plot.mime, plot.bytes, 'bytes');
+
+
     await browser.visit(app.url + 'editor/');
     await poll(browser, visible, 'repl');
     await browser.eval(() => {
@@ -186,6 +200,8 @@ async function run(engine) {
     await browser.reload();
     const offline = await poll(browser, visible, 'plain');
     const offlineCheck = await browser.eval(async (path) => {
+      const { session } = await window.juliaw;
+      const { downloaded, cached } = await session.boot();
       const { prepareDistribution } = await import('./src/index.mjs');
       const assets = await prepareDistribution({ assets: 'cache-only' });
       const info = await assets.offlineStatus();
@@ -194,12 +210,15 @@ async function run(engine) {
       const suffix = await fetch(requestURL, { headers: { Range: 'bytes=-3' } });
       const beyond = await fetch(requestURL, { headers: { Range: 'bytes=9007199254740991-' } });
       const bytes = Array.from(new Uint8Array(await start.arrayBuffer()));
-      const result = { info, range: start.status, bytes, suffix: suffix.status,
+      const result = { info, downloaded, cached, range: start.status, bytes, suffix: suffix.status,
         suffixLength: (await suffix.arrayBuffer()).byteLength, beyond: beyond.status };
       await assets.release();
       return result;
     }, rangeOf);
-    assert.deepEqual(offlineCheck, { info: { complete: true, bytes: 722045552, missing: [] },
+    const { downloaded, cached, ...offlineDetails } = offlineCheck;
+    assert.equal(downloaded, 0);
+    assert(cached > 700_000_000);
+    assert.deepEqual(offlineDetails, { info: { complete: true, bytes: 722045552, missing: [] },
       range: 206, bytes: [0, 97, 115, 109], suffix: 206, suffixLength: 3, beyond: 416 });
     assert.equal(mirror.requests.length, before);
     console.log(engine, 'offline reload and 1+1', offline.timeMs, 'ms; complete', offlineCheck.info.bytes, 'bytes; ranges 206/206/416');
