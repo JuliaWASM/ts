@@ -7,7 +7,7 @@ import { catalogue } from '../../packages/juliaw/browser/src/catalogue.mjs';
 import { DESCRIPTOR_LIMIT } from '../../packages/juliaw/browser/src/assets.mjs';
 import { descriptorKey, edgeBase, immutable, mutable, objectKey, validSHA, validVersion } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 
-export const defaultBucket = 'juliawasm-dist';
+export const defaultBucket = 'wasm-dist';
 export const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 export async function identity(path) {

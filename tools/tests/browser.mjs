@@ -18,7 +18,7 @@ if (!values.stage || !values.xterm || (!values.chromium && !values.firefox)) {
 }
 const exec = promisify(execFile);
 const plan = await planRelease({ stage: values.stage, approved: 'distributions/release-candidates.json',
-  bucket: 'example-mirror', base: 'http://127.0.0.1/' });
+  base: 'http://127.0.0.1/' });
 
 async function poll(browser, inspect, input, timeout = 100000) {
   const until = Date.now() + timeout;
@@ -42,6 +42,11 @@ function visible(mode) {
   if (mode === 'command') return { pass: status === 'Julia exited successfully' && result === '42\n', status, result, error };
   if (mode === 'repl') return { pass: status === 'Julia is ready' && !!document.querySelector('.xterm'), status, error, timeMs };
   return { pass: status === 'Julia is ready' && result?.split('\n').some((line) => line.trim() === '2'), status, result, isolated, timeMs, error };
+}
+
+function productionResult() {
+  const result = document.querySelector('#result')?.textContent;
+  return { pass: result === '2', error: result && !['2', 'Starting Julia…'].includes(result) ? result : null };
 }
 
 async function armCommand(browser) {
@@ -90,12 +95,29 @@ async function run(engine) {
     browser = await launch(engine, values[engine], profile);
 
     if (!values['offline-only']) {
+      const production = app.url + 'production/';
+      await browser.visit(production);
+      await poll(browser, productionResult);
+      assert.equal(await browser.eval(async () => (await navigator.serviceWorker.getRegistration()).scope), production);
+      const coldGets = mirror.requests.filter(({ method }) => method === 'GET');
+      assert(coldGets.length >= 30 && coldGets.every(({ origin }) => origin === new URL(app.url).origin));
+      const coldKeys = new Set(coldGets.map(({ key }) => key));
+      const coldBytes = [...plan.objects, ...plan.descriptors]
+        .reduce((bytes, row) => bytes + (coldKeys.has(row.key) ? row.size : 0), 0);
+      console.log(engine, 'production tag and CSP printed 2;', coldGets.length, 'mirror GETs for', coldBytes, 'bytes');
+
+      await stopSession(browser);
+      const warmRequests = mirror.requests.length;
+      await browser.reload();
+      await poll(browser, productionResult);
+      assert.equal(mirror.requests.length, warmRequests);
+      console.log(engine, 'warm production reload printed 2 with zero mirror requests');
+
+      await stopSession(browser);
       await browser.visit(app.url + 'plain/');
       const cold = await poll(browser, visible, 'plain');
       assert.equal(cold.isolated, false);
-      const coldGets = mirror.requests.filter(({ method }) => method === 'GET');
-      assert(coldGets.length >= 30 && coldGets.every(({ origin }) => origin === new URL(app.url).origin));
-      console.log(engine, 'one-tag first prompt and 1+1', cold.timeMs, 'ms;', coldGets.length, 'anonymous cross-origin GETs');
+      console.log(engine, 'plain example first prompt and 1+1', cold.timeMs, 'ms');
 
       await stopSession(browser);
       await browser.visit(app.url + 'repl/');
@@ -193,7 +215,25 @@ async function run(engine) {
       console.log(engine, 'same-size corrupt mirror object rejected; poisoned cache evicted and repaired');
 
       await stopSession(browser);
-      const rootApp = await serveExamples(mirror.url, { rootFixture: true });
+      await dropDescriptor();
+      const overrideRequests = mirror.requests.length;
+      await browser.visit(production + '?mirror=replica');
+      await poll(browser, productionResult);
+      assert(mirror.requests.slice(overrideRequests)
+        .some(({ key, prefix }) => key === descriptor.key && prefix === 'replica/'));
+      console.log(engine, 'production data-mirror override used the replica for the pinned descriptor');
+
+      await stopSession(browser);
+      await browser.visit(production + 'repl.html');
+      await poll(browser, visible, 'repl');
+      await browser.type('1+1');
+      await poll(browser, () => {
+        const rows = [...document.querySelectorAll('.xterm-rows > div')];
+        return { pass: rows.some((row) => row.textContent.trim() === '2') };
+      });
+      console.log(engine, 'production REPL widget printed 2 under its CSP');
+
+      const rootApp = await serveExamples(mirror.url, { rootFixture: true, replica: mirror.replica });
       try {
         await browser.visit(rootApp.url);
         const implicit = await poll(browser, async () => {
@@ -206,7 +246,7 @@ async function run(engine) {
         assert.match(implicit.message, /explicit root scope/);
         assert.equal(implicit.registrations, 0);
         await browser.visit(rootApp.url + '?scope=root');
-        await poll(browser, visible, 'plain');
+        await poll(browser, productionResult);
         assert.equal(await browser.eval(async () => (await navigator.serviceWorker.getRegistration()).scope), rootApp.url);
         await stopSession(browser);
         console.log(engine, 'origin root refused by default and worked with data-scope="/"');

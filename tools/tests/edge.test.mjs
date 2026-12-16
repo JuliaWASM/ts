@@ -33,14 +33,14 @@ test('plan and both upload modes reject disabled releases and altered pins befor
       await t.test([command, ...args, name, index + 1].join(' '), async () => {
         await writeFile(file, JSON.stringify({ [name]: candidate }));
         await assert.rejects(exec(process.execPath, ['tools/edge/index.mjs', command, ...args,
-          '--stage', dir, '--approved', file, '--base', base, '--bucket', 'fixture-bucket']), { stderr: error });
+          '--stage', dir, '--approved', file, '--base', base, '--bucket', 'wasm-dist']), { stderr: error });
       });
     }
   }
 });
 
 test('verifier rejects wrong or conflicting cache directives on immutable objects and channels', { skip: !stage }, async (t) => {
-  const plan = await planRelease({ stage, approved, base, bucket: 'fixture-bucket' });
+  const plan = await planRelease({ stage, approved, base, bucket: 'wasm-dist' });
   const { serveMirror } = await import('../serve.mjs');
   const mirror = await serveMirror(plan);
   t.after(() => mirror.close());
@@ -78,14 +78,14 @@ test('upload defaults to an offline dry run in both modes', { skip: !stage }, as
   for (const mode of ['wrangler', 's3']) {
     const { stdout } = await exec(process.execPath, ['tools/edge/index.mjs', 'upload', '--mode', mode,
       '--stage', stage, '--approved', approved, '--base', base], { env: { ...process.env, PATH: '' } });
-    assert.match(stdout, new RegExp('Dry run: upload \\(' + mode + '\\) juliawasm-dist'));
+    assert.match(stdout, new RegExp('Dry run: upload \\(' + mode + '\\) wasm-dist'));
     assert.equal(stdout.split('\n').filter((line) => mode === 'wrangler' ?
       line.startsWith("wrangler 'r2' 'object' 'put'") : line.startsWith('conditional PUT')).length, 34);
     assert.doesNotMatch(stdout, /stable\.json/);
   }
   const { stdout } = await exec(process.execPath, ['tools/edge/index.mjs', 'upload', '--promote',
-    '--stage', stage, '--approved', approved, '--base', base, '--bucket', 'fixture-bucket',
+    '--stage', stage, '--approved', approved, '--base', base, '--bucket', 'wasm-dist',
     '--jurisdiction', 'eu', '--dry-run'], { env: { ...process.env, PATH: '' } });
-  assert.match(stdout, /fixture-bucket\/v1\/channels\/julia-repl\/stable\.json.*'--jurisdiction' 'eu'/);
+  assert.match(stdout, /wasm-dist\/v1\/channels\/julia-repl\/stable\.json.*'--jurisdiction' 'eu'/);
   assert.equal(stdout.split('\n').filter((line) => line.startsWith('wrangler ')).length, 1);
 });

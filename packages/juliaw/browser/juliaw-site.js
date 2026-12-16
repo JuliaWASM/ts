@@ -1,8 +1,7 @@
 import { catalogue } from './src/catalogue.mjs';
 import { kitFiles } from './src/kit-files.mjs';
 
-// Placeholder pending the owner's distribution domain.
-export const defaultMirror = 'https://dist.juliawasm.org/';
+export const defaultMirror = 'https://wasm-dist.julialang.workers.dev/';
 export const mirrors = [defaultMirror];
 
 export const defaultDistribution = 'julia-repl';

@@ -14,11 +14,10 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const kit = join(root, 'packages/juliaw/browser');
 const demos = new Map([
   ['plain', 'plain'], ['mirror', 'plain'], ['offline', 'plain'],
-  ['repl', 'repl'], ['editor', 'repl'], ['command', 'command'],
+  ['repl', 'repl'], ['editor', 'repl'], ['command', 'command'], ['production', 'production'],
 ]);
-const widgets = new Set(['repl', 'editor']);
+const widgets = new Set(['repl', 'editor', 'production']);
 const types = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css' };
-const pilot = 'https://mirror.example.org/julia/';
 
 export async function listen(handler, port = 0) {
   const server = createServer((request, response) => {
@@ -86,21 +85,37 @@ export async function serveExamples(mirror, { port, xterm, replica = mirror + 'r
     const target = new URL(request.url, 'http://127.0.0.1');
     const [, directory, ...parts] = target.pathname.split('/');
     const atRoot = rootFixture && !demos.has(directory);
-    const example = atRoot ? 'plain' : directory;
+    const example = atRoot ? 'production' : directory;
     const path = atRoot ? target.pathname.slice(1) : parts.join('/');
     if (!demos.has(example)) return response.writeHead(404).end();
     if (!atRoot && !target.pathname.endsWith('/') && !parts.length) return response.writeHead(308, { Location: target.pathname + '/' }).end();
     const headers = { 'Cache-Control': 'no-cache', 'Content-Type': types[path.split('.').at(-1)] ?? 'text/html' };
+    if (example === 'production') {
+      const widget = path === 'repl.html';
+      const importMap = widget ? " 'sha256-4o5i6sW37oEv9b7Zx5dLeveCOWJShCsUwyS2CbGPJ2w='" : '';
+      const style = widget ? "; style-src 'self' 'unsafe-inline'" : '';
+      const origins = new Set([mirror, replica].map((url) => new URL(url).origin));
+      headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'" + importMap +
+        "; worker-src 'self'; connect-src 'self' " + [...origins].join(' ') + style;
+    }
     let data;
     if (!path) {
       data = await readFile(join(root, 'examples', example, 'index.html'), 'utf8');
       if (atRoot && target.searchParams.has('scope')) data = data.replace('src="./juliaw.js"', 'src="./juliaw.js" data-scope="/"');
-      if (example === 'mirror') data = data.replace(pilot, replica).replace('data-distribution=', 'data-sw="./juliaw-sw.js" data-assets="online" data-distribution=');
+      if (example === 'mirror') data = data.replace(kitDefaultMirror, replica)
+        .replace('data-distribution=', 'data-sw="./juliaw-sw.js" data-assets="online" data-distribution=');
+      if (example === 'production' && target.searchParams.get('mirror') === 'replica') {
+        data = data.replace('src="./juliaw.js"', `src="./juliaw.js" data-mirror="${replica}"`);
+      }
     } else if (path === 'juliaw-site.js') {
       data = await readFile(join(kit, path), 'utf8');
       data = data.replace(kitDefaultMirror, mirror)
-        .replace('mirrors = [defaultMirror]', 'mirrors = [defaultMirror, ' + JSON.stringify(replica) + ']')
-        .replace('...kitFiles]', '...kitFiles, "demo.mjs"' + (widgets.has(example) ? ', "repl.mjs", "xterm.js", "xterm.css"' : '') + ']');
+        .replace('mirrors = [defaultMirror]', 'mirrors = [defaultMirror, ' + JSON.stringify(replica) + ']');
+      if (example !== 'production') {
+        data = data.replace('...kitFiles]', '...kitFiles, "demo.mjs"' + (widgets.has(example) ? ', "repl.mjs", "xterm.js", "xterm.css"' : '') + ']');
+      }
+    } else if (example === 'production' && ['main.mjs', 'repl.html', 'terminal.mjs'].includes(path)) {
+      data = await readFile(join(root, 'examples', example, path));
     } else if (path === 'demo.mjs') data = await readFile(join(root, 'examples', demos.get(example), path));
     else if (widgets.has(example) && path === 'repl.mjs') {
       data = await readFile(join(root, 'packages/repl/src/index.mjs'));
@@ -129,11 +144,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   } });
   if (!values.stage) throw Error('Usage: npm run example -- --stage DIR [--xterm XTERM_PACKAGE_DIR] [--port 8000]');
   const plan = await planRelease({ stage: values.stage, approved: join(root, 'distributions/release-candidates.json'),
-    base: 'http://127.0.0.1/', bucket: 'example-mirror' });
+    base: 'http://127.0.0.1/' });
   const mirror = await serveMirror(plan);
   try {
     const app = await serveExamples(mirror.url, { port: Number(values.port), xterm: values.xterm });
-    console.log(`Open ${app.url}plain/ (also mirror/, repl/, editor/, offline/, command/)`);
+    console.log(`Open ${app.url}production/ (also plain/, mirror/, repl/, editor/, offline/, command/)`);
     console.log(`Mirror: ${mirror.url}`);
   } catch (error) {
     await mirror.close();

@@ -22,7 +22,7 @@ test('installed selection pins mirrors, policies, and release names', () => {
   assert.equal(selected.pin.name, 'julia-repl');
   const path = new URL('packaging.json', assetBase(base, selected)).pathname.slice('/lab/'.length);
   assert.equal(route(path).file, 'packaging.json');
-  assert.equal(route(path).mirror, 'https://dist.juliawasm.org/');
+  assert.equal(route(path).mirror, 'https://wasm-dist.julialang.workers.dev/');
   assert.throws(() => selection({ assets: 'missing' }), { code: 'contract' });
   assert.throws(() => selection({ distribution: 'pluto-plants' }), /not yet served/);
   assert.throws(() => selection({ distribution: 'constructor' }), /Unknown distribution/);

@@ -2,40 +2,101 @@
 
 Run Julia in a dedicated Web Worker. Send a command, attach a terminal, or build an editor that loads a pinned Julia environment. Computation stays in the tab. A service worker can save the runtime and page for offline use.
 
-## Hosted one-tag example (pending deployment)
+## Add Julia to your website
 
-`@julialang/juliaw` and `@julialang/repl` are not yet published to npm. Use the local workspaces or [build package tarballs](docs/README.md#packages-and-releases). The kit’s default mirror is a placeholder until the hosted mirror is live. Configure a mirror or use the loopback example below.
+`@julialang/juliaw` and `@julialang/repl` are still unpublished on npm. Use a local workspace or unpack a release tarball. The hosted mirror is being brought up. You can try the same pages now with the loopback example server. [Package archives](docs/README.md#packages-and-releases) · [Local examples](examples/README.md)
 
-Copy the [browser kit](packages/juliaw/README.md#serve-the-browser-kit) beside your page in an app directory such as `/lab/` and serve it over HTTPS or loopback HTTP.
+For a page at `/lab/`, put the entire `browser/` kit beside `index.html`, preserving `src/` and `host/` and the three top-level files `juliaw.js`, `juliaw-sw.js` and `juliaw-site.js`. If the package is installed, copy it into your site's publish directory as follows. In an unpacked npm-format tarball, the source is `package/browser/`. In a GitHub release source tarball, use `packages/juliaw/browser/`.
+
+```sh
+mkdir -p public/lab
+cp -R node_modules/@julialang/juliaw/browser/. public/lab/
+```
+
+Save this as `public/lab/index.html`. Serve it at the directory URL `/lab/`.
 
 ```html
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Julia on my website</title>
+<pre id="result" role="status">Starting Julia…</pre>
 <script type="module" src="./juliaw.js"></script>
+<script type="module" src="./main.mjs"></script>
+</html>
 ```
 
-The tag starts `julia-repl` headlessly and resolves `window.juliaw` at its first prompt. A later module can send a command.
+Save this as `public/lab/main.mjs`. The single loader tag starts the pinned REPL without a visible terminal. `window.juliaw` resolves at its first prompt. The page then evaluates `println(1+1)` and displays `2`.
+
+```js
+const result = document.querySelector('#result');
+
+try {
+  const { session } = await window.juliaw;
+  const decoder = new TextDecoder();
+  let output = '';
+  let running = false;
+  const stopRunning = session.on('running', () => { running = true; });
+  const stopOutput = session.on('output', ({ fd, bytes }) => {
+    if (fd === 1) output += decoder.decode(bytes, { stream: true });
+  });
+  const stop = session.on('prompt', () => {
+    if (!running) return;
+    const evaluated = output.split(/\x1b\]133;C(?:\x07|\x1b\\)/).at(-1).split('\x1b]133;D')[0];
+    result.textContent = evaluated.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').trim();
+    stopRunning();
+    stopOutput();
+    stop();
+  });
+  await session.stdin.write('println(1+1)\r');
+} catch (error) {
+  result.textContent = error.message;
+}
+```
+
+The tag above uses the kit's default mirror. To select a mirror explicitly, replace the loader tag with this form. To self-host, publish the pinned descriptor under `v1/releases/` and its files under `v1/sha256/` as described in the runbook. Add your base URL to `mirrors` in `juliaw-site.js` and set `data-mirror` to the same URL. [Self-host a mirror](docs/R2.md#serve-your-own-mirror)
 
 ```html
-<script type="module">
-  const { session } = await window.juliaw
-  const decode = new TextDecoder()
-  session.on("output", ({fd, bytes}) => {
-    if (fd === 1) console.log(decode.decode(bytes, {stream: true}))
-  })
-  await session.stdin.write("println(1+1)\r")
-</script>
+<script type="module" src="./juliaw.js" data-mirror="https://wasm-dist.julialang.workers.dev/"></script>
 ```
 
-The REPL image, descriptor and notices total about 722 MB. The mirror serves distributions from Cloudflare R2 through a Worker on `workers.dev`. The app serves its own browser kit and service worker. See the [mirror runbook](docs/R2.md).
+Serve the page and the full kit on the same origin over HTTPS, with JavaScript MIME types for `.js` and `.mjs`. Loopback HTTP works for local development. At `/lab/`, the service worker defaults to `/lab/` scope. Choose a directory clear of existing service worker control. To serve the page at `/`, put the kit at the origin root and opt in with this loader tag.
+
+```html
+<script type="module" src="./juliaw.js" data-scope="/"></script>
+```
+
+Send this CSP header on the page and kit responses, including both worker scripts. When selecting a different mirror, allow its origin in `connect-src`.
+
+```http
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://wasm-dist.julialang.workers.dev
+```
+
+Serve the HTML and kit files with `Cache-Control: no-cache` so browsers can revalidate the unversioned paths. Deploy the kit as a unit. Runtime objects use immutable cache headers on the mirror. [Caching and upgrades](docs/README.md#caching-and-storage)
+
+On the first visit, the browser downloads the page and JavaScript kit from your site, plus about 720 MB from the mirror to reach the first prompt. The pinned release has a 40,478-byte descriptor and 722,005,074 bytes of files, including notices. A complete offline save stores 722,045,552 bytes of release data. On later visits with a verified copy in Cache Storage, the same pin starts a fresh Julia session with zero mirror downloads. New or evicted objects are fetched as needed. [Distribution catalogue](distributions/)
+
+Use Chromium or Firefox with WebAssembly JSPI, Memory64 and Table64. Safari support is pending. The loader probes support before fetching the large image files. [Browser compatibility](docs/README.md#browser-compatibility)
+
+### Add a REPL widget
+
+Copy [repl.html](examples/production/repl.html) and [terminal.mjs](examples/production/terminal.mjs) beside the kit. Copy the matching `@julialang/repl` package's `src/index.mjs` as `repl.mjs`, then copy `lib/xterm.js` and `css/xterm.css` from an installed `@xterm/xterm` package as `xterm.js` and `xterm.css`. Include the terminal asset licence. Open `/lab/repl.html`, type `1+1`, and press Enter. The `data-start="prepare"` tag resolves `window.juliaw` to the prepared distribution so the widget can attach a terminal before it starts Julia.
+
+```html
+<script type="module" src="./juliaw.js" data-start="prepare"></script>
+```
+
+On `repl.html` add `'sha256-4o5i6sW37oEv9b7Zx5dLeveCOWJShCsUwyS2CbGPJ2w='` to `script-src` for the template's exact inline import map. Add `style-src 'self' 'unsafe-inline'` on that page for xterm's runtime styles. Keep the worker policy above. [REPL adapter](packages/repl/README.md)
+
+## APIs and distributions
 
 | Goal | Where to start |
 | --- | --- |
 | Print a result and exit | [Command session](packages/juliaw/README.md#run-a-command) |
 | Attach a terminal or run an editor selection | [Terminal and editor](packages/repl/README.md) |
-| Use a replica or save a page for offline use | [Mirror and offline setup](packages/juliaw/README.md#choose-a-mirror) |
+| Save a page for offline use | [Offline setup](packages/juliaw/README.md#offline-use) |
 | Inspect the Pluto starter descriptors | [Pluto distributions](packages/juliaw/README.md#pluto-distributions) |
 | Build, mirror, or verify a distribution | [Distribution format and delivery](docs/README.md) |
-
-Use recent Chromium or Firefox with WebAssembly JSPI, Memory64 and Table64 for this image. The loader probes support in a worker before downloading the large files. The [browser guide](docs/README.md#browser-compatibility) lists the tested engines.
 
 ## Try the examples locally
 
@@ -45,7 +106,7 @@ Use Node 24 and run `npm ci`. Stage a reviewed Julia REPL image as described in 
 npm run example -- --stage "$STAGE"
 ```
 
-Open the printed `plain/`, `mirror/`, `offline/` or `command/` route. To run `repl/` or `editor/`, provide an installed [xterm.js](https://github.com/xtermjs/xterm.js) package directory as `--xterm "$XTERM_DIR"`. The [example instructions](examples/README.md) give the expected inputs and steps. The packages and examples include no Julia image carriers.
+Open the printed `production/`, `plain/`, `mirror/`, `offline/` or `command/` route. To run `production/repl.html`, `repl/` or `editor/`, provide an installed [xterm.js](https://github.com/xtermjs/xterm.js) package directory as `--xterm "$XTERM_DIR"`. The [example instructions](examples/README.md) give the expected inputs and steps. The packages and examples include no Julia image carriers.
 
 ## Packages and licensing
 

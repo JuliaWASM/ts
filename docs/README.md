@@ -1,13 +1,14 @@
 # Julia browser kit and distribution delivery
 
-`@julialang/juliaw` and `@julialang/repl` are not yet published to npm. Use the workspaces or local tarballs. The default mirror is a placeholder until the Cloudflare Worker on `workers.dev` is deployed. Use the [loopback examples](../examples/README.md) or a configured mirror in the meantime. [R2 runbook](R2.md)
+Both packages are still unpublished on npm. Use the workspaces or local tarballs. The default mirror is `https://wasm-dist.julialang.workers.dev/`. The hosted mirror is being brought up. Try the kit on loopback in the meantime. [Local examples](../examples/README.md) · [R2 runbook](R2.md)
 
 ## Browser compatibility
 
 | Environment | Coverage |
 | --- | --- |
 | Chromium 153, Firefox 161 on aarch64 Linux | Wasm64 REPL on loopback, with JSPI, Memory64 and Table64. The runtime can operate without cross-origin isolation. |
-| Safari and mobile browsers | Run `probe` on the actual device. This release has no device results. |
+| Safari | Support is pending. |
+| Mobile browsers | Run `probe` on the actual device. |
 | Node 24 | Distribution CLI, R2 command line and development tools. Browser sessions need a dedicated Web Worker. |
 | Wasm32 | Descriptors and host contract support a separate wasm32 image. The shipped REPL pin is wasm64. |
 

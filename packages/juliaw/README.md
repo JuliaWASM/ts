@@ -2,49 +2,112 @@
 
 Start Julia in a browser worker. Choose the code and initial filesystem by pinning a distribution. Each session has its own Julia process state, byte streams and guest files.
 
-## Serve the browser kit
+## Add Julia to your website
 
-`@julialang/juliaw` and `@julialang/repl` are not yet published to npm. Use the local workspace or install the [generated tarballs](../../docs/README.md#packages-and-releases). The kit’s default mirror is a placeholder until the Cloudflare Worker on `workers.dev` is live. Configure a mirror or run the [loopback examples](../../examples/README.md) before trying the tag.
+`@julialang/juliaw` and `@julialang/repl` are still unpublished on npm. Use a local workspace or unpack a release tarball. The hosted mirror is being brought up. You can try the same pages now with the loopback example server. [Package archives](../../docs/README.md#packages-and-releases) · [Local examples](../../examples/README.md)
 
-The package ships a `browser/` directory. For a page at `/lab/`, copy the contents beside its `index.html`.
+For a page at `/lab/`, put the entire `browser/` kit beside `index.html`, preserving `src/` and `host/` and the three top-level files `juliaw.js`, `juliaw-sw.js` and `juliaw-site.js`. If the package is installed, copy it into your site's publish directory as follows. In an unpacked npm-format tarball, the source is `package/browser/`. In a GitHub release source tarball, use `packages/juliaw/browser/`.
 
 ```sh
 mkdir -p public/lab
 cp -R node_modules/@julialang/juliaw/browser/. public/lab/
 ```
 
-Serve JavaScript as JavaScript over HTTPS or localhost. Set `Cache-Control: no-cache` on `juliaw-sw.js` and `juliaw-site.js`. Serve the page at the canonical directory URL. The hosted one-tag example is pending deployment. Use this tag once with a configured mirror.
+Save this as `public/lab/index.html`. Serve it at the directory URL `/lab/`.
 
 ```html
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Julia on my website</title>
+<pre id="result" role="status">Starting Julia…</pre>
 <script type="module" src="./juliaw.js"></script>
+<script type="module" src="./main.mjs"></script>
+</html>
 ```
 
-A subsequent module can await `window.juliaw`. With the defaults it resolves to `{ kind: "repl", session, assets }` at the first prompt. No terminal is inserted. Listen on `window` for `juliaw:progress`, `juliaw:ready` and `juliaw:error`. Their `detail` values are a progress record, the resolved object and a `JuliaError` respectively. Handle the script element’s load error separately if the loader itself is unavailable.
+Save this as `public/lab/main.mjs`. The single loader tag starts the pinned REPL without a visible terminal. `window.juliaw` resolves at its first prompt. The page then evaluates `println(1+1)` and displays `2`.
+
+```js
+const result = document.querySelector('#result');
+
+try {
+  const { session } = await window.juliaw;
+  const decoder = new TextDecoder();
+  let output = '';
+  let running = false;
+  const stopRunning = session.on('running', () => { running = true; });
+  const stopOutput = session.on('output', ({ fd, bytes }) => {
+    if (fd === 1) output += decoder.decode(bytes, { stream: true });
+  });
+  const stop = session.on('prompt', () => {
+    if (!running) return;
+    const evaluated = output.split(/\x1b\]133;C(?:\x07|\x1b\\)/).at(-1).split('\x1b]133;D')[0];
+    result.textContent = evaluated.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').trim();
+    stopRunning();
+    stopOutput();
+    stop();
+  });
+  await session.stdin.write('println(1+1)\r');
+} catch (error) {
+  result.textContent = error.message;
+}
+```
+
+The tag above uses the kit's default mirror. To select a mirror explicitly, replace the loader tag with this form. To self-host, publish the pinned descriptor under `v1/releases/` and its files under `v1/sha256/` as described in the runbook. Add your base URL to `mirrors` in `juliaw-site.js` and set `data-mirror` to the same URL. [Self-host a mirror](../../docs/R2.md#serve-your-own-mirror)
+
+```html
+<script type="module" src="./juliaw.js" data-mirror="https://wasm-dist.julialang.workers.dev/"></script>
+```
+
+Serve the page and the full kit on the same origin over HTTPS, with JavaScript MIME types for `.js` and `.mjs`. Loopback HTTP works for local development. At `/lab/`, the service worker defaults to `/lab/` scope. Choose a directory clear of existing service worker control. To serve the page at `/`, put the kit at the origin root and opt in with this loader tag.
+
+```html
+<script type="module" src="./juliaw.js" data-scope="/"></script>
+```
+
+Send this CSP header on the page and kit responses, including both worker scripts. When selecting a different mirror, allow its origin in `connect-src`.
+
+```http
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://wasm-dist.julialang.workers.dev
+```
+
+Serve the HTML and kit files with `Cache-Control: no-cache` so browsers can revalidate the unversioned paths. Deploy the kit as a unit. Runtime objects use immutable cache headers on the mirror. [Caching and upgrades](../../docs/README.md#caching-and-storage)
+
+On the first visit, the browser downloads the page and JavaScript kit from your site, plus about 720 MB from the mirror to reach the first prompt. The pinned release has a 40,478-byte descriptor and 722,005,074 bytes of files, including notices. A complete offline save stores 722,045,552 bytes of release data. On later visits with a verified copy in Cache Storage, the same pin starts a fresh Julia session with zero mirror downloads. New or evicted objects are fetched as needed. [Distribution catalogue](../../distributions/)
+
+Use Chromium or Firefox with WebAssembly JSPI, Memory64 and Table64. Safari support is pending. The loader probes support before fetching the large image files. [Browser compatibility](../../docs/README.md#browser-compatibility)
+
+### Add a REPL widget
+
+Copy [repl.html](../../examples/production/repl.html) and [terminal.mjs](../../examples/production/terminal.mjs) beside the kit. Copy the matching `@julialang/repl` package's `src/index.mjs` as `repl.mjs`, then copy `lib/xterm.js` and `css/xterm.css` from an installed `@xterm/xterm` package as `xterm.js` and `xterm.css`. Include the terminal asset licence. Open `/lab/repl.html`, type `1+1`, and press Enter. The `data-start="prepare"` tag resolves `window.juliaw` to the prepared distribution so the widget can attach a terminal before it starts Julia.
+
+```html
+<script type="module" src="./juliaw.js" data-start="prepare"></script>
+```
+
+On `repl.html` add `'sha256-4o5i6sW37oEv9b7Zx5dLeveCOWJShCsUwyS2CbGPJ2w='` to `script-src` for the template's exact inline import map. Add `style-src 'self' 'unsafe-inline'` on that page for xterm's runtime styles. Keep the worker policy above. [REPL adapter](../repl/README.md)
+
+## Serve the browser kit
+
+With the default start mode, `window.juliaw` resolves to `{ kind: "repl", session, assets }` at the first prompt. Listen on `window` for `juliaw:progress`, `juliaw:ready` and `juliaw:error`. Their `detail` values are a progress record, the resolved object and a `JuliaError` respectively. Handle the script element's load error separately if the loader itself is unavailable.
 
 | Attribute | Default | Meaning |
 | --- | --- | --- |
 | `data-distribution` | `julia-repl` | Name in the kit’s lock file. Each name selects an exact descriptor digest. |
-| `data-mirror` | Kit’s configured default, currently a placeholder | Absolute HTTPS directory serving the same content-addressed layout. Local HTTP works on loopback. |
+| `data-mirror` | `https://wasm-dist.julialang.workers.dev/` | Absolute HTTPS directory serving the same content-addressed layout. Local HTTP works on loopback. |
 | `data-sw` | `./juliaw-sw.js` | Service worker URL relative to the document. Its directory must contain the page. |
-| `data-scope` | Service worker directory | Set `data-scope="/"` explicitly to allow a worker at the origin root. For the API, use `scope: "/"`. |
+| `data-scope` | Service worker directory | Use `data-scope="/"` for a worker at the origin root or `scope: "/"` with the API. |
 | `data-start` | `repl` | `prepare` resolves to a `Prepared` handle without starting a session. |
 | `data-assets` | `online` | `cache-only` fails on a missing asset without fetching it. |
 
-The kit uses a service worker to verify and save files. A separate dedicated worker runs Julia. Serving the loader from a CDN still requires the worker files on the page’s origin. Use a pinned CDN URL with CORS and keep both workers local. Copy the full kit to your own origin for the tested offline setup. Integration with a pre-existing site service worker is unsupported in 0.1.0. Use a scope that has no other service worker controlling it. The loader refuses conflicting registrations.
-
-With a restrictive CSP allow the worker scripts under `worker-src 'self'`, the loader and `'wasm-unsafe-eval'` under `script-src` where Wasm is compiled, and the mirror under the service worker’s `connect-src`. These unshared images work without cross-origin isolation. Use `probe` with a distribution before assuming engine support.
+The kit uses a service worker to verify and save files. A separate dedicated worker runs Julia. If you load `juliaw.js` from a CDN, use a pinned URL with CORS and keep the workers on the page origin. Use the full same-origin kit for the offline setup. The loader refuses conflicts with existing service workers. The image works without cross-origin isolation.
 
 ## Choose a mirror
 
-For a replica, add its base URL to `mirrors` in the kit’s `juliaw-site.js` and select it on the tag. Replace the example address with yours.
+Serve the pinned descriptor under `v1/releases/` and the content-addressed objects under `v1/sha256/`, using anonymous CORS for cross-origin reads. Add your base URL to the `mirrors` list in the site's `juliaw-site.js` and select it with `data-mirror` on the tag. You can also set `defaultMirror` to that URL and use the bare tag. Keep the pin unchanged when switching servers. A missing file or integrity error prevents startup. [Self-host a mirror](../../docs/R2.md#serve-your-own-mirror)
 
-```html
-<script type="module" src="./juliaw.js"
-        data-distribution="julia-repl"
-        data-mirror="https://mirror.example.org/julia/"></script>
-```
-
-The mirror serves `v1/releases/` descriptors and `v1/sha256/` objects. It allows anonymous CORS reads. The digest stays pinned when you change servers. A missing file or integrity error prevents startup.
+## Offline use
 
 The default shell includes the directory's index route and the kit's modules. Add every required CSS, app JS, font and UI asset to `shell` in `juliaw-site.js`. Use exact scope-relative URLs and a new shell revision when they change. Leave personalised or authenticated routes out. The following code runs in a later module after the first online visit.
 

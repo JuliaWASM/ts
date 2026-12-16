@@ -6,12 +6,15 @@ Stage the REPL image using the [release recipe](../docs/R2.md#stage-the-first-re
 npm run example -- --stage "$STAGE" --xterm "$XTERM_DIR"
 ```
 
-`XTERM_DIR` can point to an installed `@xterm/xterm` package directory with `lib/xterm.js` and `css/xterm.css`. It can also point to a directory with `xterm.js` and `xterm.css` beside each other. Supply the asset licence alongside xterm.js if you deploy it. The plain, mirror, offline and command pages work without xterm.js.
+`XTERM_DIR` can point to an installed `@xterm/xterm` package directory with `lib/xterm.js` and `css/xterm.css`. It can also point to a directory with `xterm.js` and `xterm.css` beside each other. Supply the asset licence alongside xterm.js if you deploy it. Only the terminal pages require xterm.js.
 
 The server mounts the browser kit in each example's directory and configures the unnamed loopback mirror and its replica. The app and assets use different ports. These routes exercise the kit.
 
 | Route | What to try |
 | --- | --- |
+| `production/` | Run the [website integration](../README.md#add-julia-to-your-website) with its CSP and the loopback mirror. The page displays `2`. |
+| `production/?mirror=replica` | Select the replica explicitly on the production loader tag. |
+| `production/repl.html` | Type `1+1` in the website's REPL widget. |
 | `plain/` | Look for `2` after the headless REPL's first prompt. |
 | `mirror/` | Load the same pin through the explicitly selected replica. |
 | `repl/` | Type `1+1` and try the [Revise sequence](../packages/repl/README.md#plot-and-edit). |
