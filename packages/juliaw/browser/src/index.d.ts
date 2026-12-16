@@ -5,7 +5,7 @@ export type Feature = "jspi" | "memory64" | "table64" | "exnref" | "legacyExcept
   | "referenceTypes" | "tailCall" | "worker" | "moduleWorker" | "crypto" | "wasmCompile" | "cacheStorage"
   | "indexedDB" | "sharedMemory" | "isolation";
 
-export type FileRole = "packaging" | "manifest" | "code" | "data" | "files" | "startup" | "notice";
+export type FileRole = "packaging" | "manifest" | "code" | "data" | "files" | "startup" | "notice" | "frontend";
 
 /** A file of a distribution, named relative to any mirror's base URL. */
 export interface DistributionFile {
@@ -45,7 +45,7 @@ export interface Descriptor {
     files?: ({ path: string; text: string } | { path: string; empty: true } | { path: string; file: string })[];
     bundles?: { file: string; at: string }[];
     readOnly?: string[];
-    home?: { path: string; temporary?: string };
+    home?: { path: string; temporary?: string; seed?: string };
     terminal?: boolean;
   };
   environments?: {
@@ -56,7 +56,10 @@ export interface Descriptor {
     julia: string | null;
     packages: { name: string; uuid?: string; version?: string; tree?: string; path?: string }[];
   }[];
-  features?: { richDisplay?: { file: string; path: string; env: string; protocol: string } };
+  features?: {
+    richDisplay?: { file: string; path: string; env: string; protocol: string };
+    server?: { port: number; page: string };
+  };
   notices?: string[];
   protocols?: Record<string, number>;
   files: DistributionFile[];
@@ -209,6 +212,11 @@ export interface Session {
   readonly stdin: Stdin;
   readonly tty: TTY;
   readonly fs: Files;
+  server(options?: {
+    path?: (url: URL) => string;
+    socketPath?: (url: URL) => string;
+    beforeMessage?: () => Promise<void>;
+  }): { fetch: typeof fetch; WebSocket: typeof WebSocket };
   on<K extends keyof Events>(event: K, handler: (value: Events[K]) => void): Stop;
   /** Starts the worker; resolves once Julia runs. Shared by repeated calls. */
   boot(options?: { signal?: AbortSignal }): Promise<Ready>;

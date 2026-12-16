@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validateDescriptor, checkPackaging } from '../../packages/juliaw/browser/src/descriptor.mjs';
-import { catalogue } from '../../packages/juliaw/browser/src/catalogue.mjs';
+import { catalogue as defaults } from '../../packages/juliaw/browser/src/catalogue.mjs';
 import { DESCRIPTOR_LIMIT } from '../../packages/juliaw/browser/src/assets.mjs';
 import { descriptorKey, edgeBase, immutable, mutable, objectKey, validSHA, validVersion } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 
@@ -28,8 +28,9 @@ export async function checkFile(path, record) {
   if (record.size !== actual.size || record.sha256 !== actual.sha256) throw Error(`SHA-256 mismatch: ${path}`);
 }
 
-export async function planRelease({ stage, approved, base, bucket = defaultBucket }) {
+export async function planRelease({ stage, approved, base, catalogue: path, bucket = defaultBucket }) {
   base = edgeBase(base);
+  const catalogue = path ? JSON.parse(await readFile(path, 'utf8')) : defaults;
   if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket ?? '')) throw Error('Provide a valid R2 bucket name.');
   const review = JSON.parse(await readFile(approved, 'utf8'));
   if (!review || typeof review !== 'object' || Array.isArray(review)) throw Error('Expected an approved release map.');
@@ -41,7 +42,8 @@ export async function planRelease({ stage, approved, base, bucket = defaultBucke
     if (!pin || !validVersion(pin.version) || !validSHA(pin.sha256) || !Number.isSafeInteger(pin.size) ||
         pin.size < 1 || pin.size > DESCRIPTOR_LIMIT) throw Error(`Invalid approved pin: ${name}`);
     const expected = release.pin;
-    if (pin.version !== expected.version || pin.sha256 !== expected.sha256 || pin.size !== expected.size ||
+    if (expected.url !== descriptorKey({ ...expected, name }) || pin.version !== expected.version ||
+        pin.sha256 !== expected.sha256 || pin.size !== expected.size ||
         pin.url !== undefined && pin.url !== expected.url) throw Error(`Approval does not match the enabled catalogue pin: ${name}`);
   }
   const root = await realpath(stage);

@@ -32,4 +32,4 @@ for (const [name, { status, pin }] of Object.entries(catalogue)) {
 }
 assert.deepEqual(Object.keys(candidates), Object.entries(catalogue).filter(([, release]) =>
   release.status === 'available').map(([name]) => name));
-console.log('3 source identities, descriptors, pins, and catalogue statuses verified');
+console.log('Verified source identities, descriptors, pins, and catalogue statuses');

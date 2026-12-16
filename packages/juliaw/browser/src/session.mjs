@@ -4,9 +4,11 @@
 // descriptors, downloading, hashing, compiling, running Julia and parsing its
 // terminal output all happen in the worker (worker.mjs).
 import { DESCRIPTOR_SCHEMA, HOST_CONTRACT, JuliaError, TARGETS, mirrorBase } from './descriptor.mjs';
+import { WorkerLoopback } from '../host/loopback.mjs';
+import { loopbackFetch, makeLoopbackWebSocket } from './loopback-http.mjs';
 
 export { JuliaError, DESCRIPTOR_SCHEMA, HOST_CONTRACT };
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 export const workerURL = new URL('./worker.mjs', import.meta.url);
 
 const PREBOOT_MESSAGES = 4096;
@@ -170,6 +172,7 @@ class Session {
   #options;
   #listeners = new Map();
   #worker = null;
+  #loopback = null;
   #state = 'new';
   #booting = null;
   #bootReject = null;
@@ -195,6 +198,17 @@ class Session {
       status: () => this.#store('status'),
       exportHome: () => this.#store('export'),
     });
+  }
+
+  server({ path = (url) => url.pathname + url.search, socketPath = path, beforeMessage } = {}) {
+    const port = this.#descriptor?.features?.server?.port;
+    if (this.#state !== 'ready' || !port) throw new JuliaError('contract', 'A running server distribution is required.');
+    const net = this.#loopback ??= new WorkerLoopback(this.#worker);
+    const connect = (callbacks) => net.connect(port, callbacks);
+    return {
+      fetch: (input, init) => loopbackFetch(connect, input, init, path),
+      WebSocket: makeLoopbackWebSocket(connect, socketPath, beforeMessage),
+    };
   }
 
   get state() { return this.#state; }
@@ -311,6 +325,7 @@ class Session {
       }, { once: true });
       worker.onmessage = ({ data: m }) => {
         if (this.#worker !== worker) return;
+        if (m?.type === 'loopback' && this.#loopback) return;
         const check = isObject(m) ? REPLIES[m.type] : undefined;
         if (!check || !Object.hasOwn(REPLIES, m.type) || !check(m)) {
           fail(new JuliaError('protocol', `the worker sent an unexpected or malformed message (${isObject(m) ? String(m.type).slice(0, 40) : typeof m})`, { stage: this.#state }));
@@ -394,6 +409,7 @@ class Session {
     this.#stores.clear();
     this.#queue = [];
     this.#queueBytes = 0;
+    this.#loopback?.dispose();
     this.#worker?.terminate();
     this.#worker = null;
     if (wasBooting && this.#bootReject) {

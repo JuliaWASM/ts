@@ -2,6 +2,7 @@
 // probe request. The page side is index.mjs; the protocol is in PROTOCOL.md.
 // Every message is checked here before use: the descriptor is read and
 // validated, the launch configuration derived, and the output stream parsed.
+import { relayLoopback } from '../host/loopback.mjs';
 import { boot, errorText } from '../host/web-run.mjs';
 import { memoryIs64 } from '../host/instance.mjs';
 import { detect, support } from './features.mjs';
@@ -323,6 +324,7 @@ async function start({ spec, sources: rawSources, hooks, options }) {
   }
   if (session.persist.length && options.home?.flush !== 'manual') flushHome = flusher(session.persist);
   mark('started');
+  serverPort = descriptor.features?.server?.port;
   stage = 'run';
   post({ type: 'progress', phase: 'run', loaded: total, total, cached: assets.cached });
   post({ type: 'started', times: { ...times, host: session.times }, downloaded: assets.loaded, cached: assets.cached,
@@ -396,6 +398,8 @@ async function answer(type, f) {
 }
 
 let role = null;
+let serverPort;
+const streams = new Map();
 self.onmessage = async ({ data: m }) => {
   try {
     if (!isObject(m) || typeof m.type !== 'string') throw protocolError('not a message');
@@ -427,6 +431,11 @@ self.onmessage = async ({ data: m }) => {
       return;
     }
     if (m.type === 'cancel') { startup.abort(); return; }
+    if (m.type === 'loopback' && serverPort && stage === 'run') {
+      if (m.op === 'connect' && m.port !== serverPort) throw protocolError('server port');
+      relayLoopback(session.sys.loopback, streams, m, post);
+      return;
+    }
     const check = RUN_MESSAGES[m.type];
     if (!check || !check(m)) throw protocolError(m.type);
     if (session && stage === 'run') handle(m);

@@ -16,14 +16,13 @@ const approved = 'distributions/release-candidates.json';
 const base = 'http://127.0.0.1:9/';
 const exec = promisify(execFile);
 
-test('plan and both upload modes reject disabled releases and altered pins before reading staged files', async (t) => {
+test('plan and both upload modes reject unlisted releases and altered pins before reading staged files', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'juliaw-approval-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const file = join(dir, 'approved.json');
   const pin = catalogue['julia-repl'].pin;
   const cases = [
-    ['pluto-welcome', catalogue['pluto-welcome'].pin, /not enabled/],
-    ['pluto-plants', catalogue['pluto-plants'].pin, /not enabled/],
+    ['unknown', pin, /allowlist/],
     ['julia-repl', { ...pin, url: undefined, version: '2027.1.1' }, /catalogue pin/],
     ['julia-repl', { ...pin, url: undefined, sha256: '0'.repeat(64) }, /catalogue pin/],
     ['julia-repl', { ...pin, size: pin.size + 1 }, /catalogue pin/],
@@ -88,4 +87,21 @@ test('upload defaults to an offline dry run in both modes', { skip: !stage }, as
     '--jurisdiction', 'eu', '--dry-run'], { env: { ...process.env, PATH: '' } });
   assert.match(stdout, /wasm-dist\/v1\/channels\/julia-repl\/stable\.json.*'--jurisdiction' 'eu'/);
   assert.equal(stdout.split('\n').filter((line) => line.startsWith('wrangler ')).length, 1);
+});
+
+test('additional catalogues need separate approval and an explicit mirror name binding', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'catalogue-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'catalogue.json');
+  const pin = catalogue['julia-repl'].pin;
+  await writeFile(file, JSON.stringify({ 'julia-repl': { status: 'testing', pin } }));
+  await assert.rejects(planRelease({ stage: dir, approved, catalogue: file, base }), /not enabled/);
+  const { default: worker } = await import('../edge/worker/index.mjs');
+  const DIST = { head: async () => ({ size: 2, httpEtag: '"a"' }) };
+  const path = 'v1/releases/echo/1.0/' + 'a'.repeat(64) + '/distribution.json';
+  const head = key => new Request(base + key, { method: 'HEAD' });
+  assert.equal((await worker.fetch(head(path), { DIST })).status, 404);
+  assert.equal((await worker.fetch(head(path), { DIST, ADDITIONAL_RELEASES: 'demo,echo' })).status, 200);
+  const script = await worker.fetch(head('v1/sha256/' + 'b'.repeat(64) + '.mjs'), { DIST });
+  assert.equal(script.headers.get('Content-Type'), 'text/javascript');
 });

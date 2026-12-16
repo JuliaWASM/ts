@@ -1,5 +1,5 @@
 import { catalogue } from '../../../packages/juliaw/browser/src/catalogue.mjs';
-import { immutable, mutable, objectTypes, validSHA, validVersion } from '../../../packages/juliaw/browser/src/edge-layout.mjs';
+import { immutable, mutable, objectTypes, validName, validSHA, validVersion } from '../../../packages/juliaw/browser/src/edge-layout.mjs';
 import { singleRange } from '../../../packages/juliaw/browser/src/range.mjs';
 
 const cors = {
@@ -10,14 +10,15 @@ const cors = {
   'Access-Control-Max-Age': '86400',
 };
 
-function publicRoute(path) {
+function publicRoute(path, additional = '') {
   const [, api, group, name, version, digest, file, ...extra] = path.split('/');
   if (api !== 'v1' || extra.length) return null;
   if (group === 'sha256' && name && version === undefined) {
     const [sha, ext, ...rest] = name.split('.');
     if (!rest.length && validSHA(sha) && Object.hasOwn(objectTypes, ext)) return { type: objectTypes[ext], policy: immutable };
   }
-  if (!Object.hasOwn(catalogue, name) || catalogue[name].status !== 'available') return null;
+  if (!validName(name) || !(Object.hasOwn(catalogue, name) && catalogue[name].status === 'available' ||
+      additional.split(',').includes(name))) return null;
   if (group === 'releases' && validVersion(version) && validSHA(digest) && file === 'distribution.json') {
     return { type: 'application/json', policy: immutable };
   }
@@ -110,9 +111,9 @@ async function serve(request, bucket, key, route, ctx) {
 }
 
 export default {
-  async fetch(request, { DIST }, ctx) {
+  async fetch(request, { DIST, ADDITIONAL_RELEASES }, ctx) {
     const url = new URL(request.url);
-    const route = !url.search && publicRoute(url.pathname);
+    const route = !url.search && publicRoute(url.pathname, ADDITIONAL_RELEASES);
     if (!route) return empty(404);
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return empty(405, { Allow: 'GET, HEAD, OPTIONS' });
     const key = url.pathname.slice(1);

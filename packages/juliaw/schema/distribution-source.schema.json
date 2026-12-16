@@ -216,6 +216,7 @@
      }
     },
     "home": {
+     "dependentRequired": { "seed": ["temporary"] },
      "type": "object",
      "required": [
       "path"
@@ -228,6 +229,11 @@
       "temporary": {
        "type": "string",
        "pattern": "^/"
+      },
+      "seed": {
+       "type": "string",
+       "pattern": "^/[^/]+(/[^/]+)*$",
+       "description": "Guest depot to seed under .image-<code SHA-256> on a persistent mount. Requires temporary."
       }
      }
     },
@@ -286,6 +292,33 @@
       }
      },
      "description": "file: relative path in the image directory (or 'from', relative to this file)."
+    },
+    "server": {
+     "description": "Server protocol 1. The guest listens on port and the adapter loads the HTML page from the verified frontend files.",
+     "type": "object",
+     "required": [
+      "port",
+      "page",
+      "assets"
+     ],
+     "properties": {
+      "page": {
+       "type": "string"
+      },
+      "assets": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "Files or flat directories under --frontend (default --image)."
+      },
+      "port": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 65535
+      }
+     },
+     "additionalProperties": false
     }
    }
   },
@@ -296,6 +329,7 @@
    }
   },
   "protocols": {
+   "properties": { "server": { "const": 1 } },
    "type": "object",
    "additionalProperties": {
     "type": "integer"

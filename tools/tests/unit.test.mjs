@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { assetReader, readBounded, resolveDistribution, sha256 } from '../../packages/juliaw/browser/src/assets.mjs';
-import { validateDescriptor, checkPackaging, JuliaError } from '../../packages/juliaw/browser/src/descriptor.mjs';
+import { launchConfig, validateDescriptor, checkPackaging, JuliaError } from '../../packages/juliaw/browser/src/descriptor.mjs';
 import { edgeBase, objectKey } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 import { route, selection, assetBase } from '../../packages/juliaw/browser/src/site.mjs';
 import { singleRange } from '../../packages/juliaw/browser/src/range.mjs';
@@ -24,7 +24,7 @@ test('installed selection pins mirrors, policies, and release names', () => {
   assert.equal(route(path).file, 'packaging.json');
   assert.equal(route(path).mirror, 'https://wasm-dist.julialang.workers.dev/');
   assert.throws(() => selection({ assets: 'missing' }), { code: 'contract' });
-  assert.throws(() => selection({ distribution: 'pluto-plants' }), /not yet served/);
+  assert.throws(() => selection({ distribution: 'unknown' }), /Unknown distribution/);
   assert.throws(() => selection({ distribution: 'constructor' }), /Unknown distribution/);
   assert.throws(() => selection({ mirror: 'https://reader.example/' }), /allowlist/);
   for (const file of ['../asset', 'a/%2e%2e/b', 'a/b?q=1', 'https://outside.example/a', '']) {
@@ -175,4 +175,74 @@ test('the default worker at the document root requires an explicit root scope', 
     t.after(() => Reflect.deleteProperty(object, key));
   }
   await assert.rejects(prepareDistribution(), { code: 'contract', message: /explicit.*root scope/i });
+});
+
+test('server protocol 1 validates its page, port and image-keyed persistent seed', () => {
+  const d = structuredClone(descriptor);
+  d.name = 'echo';
+  d.launch = { args: ['julia', '/echo.jl'], home: { path: '/user', temporary: '/tmp', seed: '/depot' } };
+  d.protocols = { server: 1 };
+  d.features = { server: { page: 'echo.html', port: 8080 } };
+  const page = { path: 'echo.html', size: 2, sha256: '0'.repeat(64), role: 'frontend' };
+  d.files.push(page);
+  d.totalBytes += page.size;
+  validateDescriptor(d);
+  assert.equal(objectKey(page).type, 'text/html');
+  assert.equal(objectKey({ ...page, path: 'echo.mjs' }).type, 'text/javascript');
+  assert.throws(() => objectKey({ ...page, path: 'echo.exe' }));
+  assert.deepEqual(launchConfig(d).persist, []);
+  const config = launchConfig(d, { home: { kind: 'indexeddb', name: 'echo' } });
+  assert.deepEqual(config.persist[0].seed, { path: '/depot', name: '.image-' + d.image.code.sha256 });
+  for (const port of [0, -1, 65536, 1.5, '80']) {
+    assert.throws(() => validateDescriptor({ ...d, features: { server: { ...d.features.server, port } } }));
+  }
+  assert.throws(() => validateDescriptor({ ...d, protocols: { server: 2 } }));
+  assert.throws(() => validateDescriptor({ ...d, features: {} }));
+  d.launch.home.seed = '/invalid/../path';
+  assert.throws(() => validateDescriptor(d), /seed/);
+  d.launch.home.seed = '/depot';
+  d.features.server.page = 'missing.html';
+  assert.throws(() => validateDescriptor(d), /server/);
+});
+
+test('session routes HTTP and WebSocket over the guest relay and closes both on termination', async () => {
+  const endpoint = { family: 'inet', address: '127.0.0.1', port: 8001 };
+  const encoder = new TextEncoder();
+  const worker = new EventTarget();
+  worker.terminate = () => {};
+  const reply = data => queueMicrotask(() => {
+    const event = new MessageEvent('message', { data });
+    worker.onmessage(event);
+    worker.dispatchEvent(event);
+  });
+  worker.postMessage = ({ type, op, id, port, bytes }) => {
+    const send = (op, data) => reply({ type, id, op, ...data });
+    if (type === 'boot') {
+      reply({ type: 'described', descriptor: { features: { server: { port: endpoint.port } } }, richDisplay: null });
+      reply({ type: 'started', times: {}, downloaded: 0, cached: 0, persistent: [] });
+    } else if (op === 'connect') {
+      assert.equal(port, endpoint.port);
+      send('connected', { local: endpoint, remote: endpoint });
+    } else if (op === 'data') {
+      const header = new TextDecoder().decode(bytes);
+      if (header.startsWith('GET /echo?q=1 ')) {
+        send('data', { bytes: encoder.encode('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK') });
+        send('close');
+      } else {
+        assert.match(header, /^GET \/socket HTTP/);
+        send('data', { bytes: encoder.encode('HTTP/1.1 101 Switching Protocols\r\n\r\n') });
+        send('data', { bytes: Uint8Array.of(129, 2, 79, 75) });
+      }
+    }
+  };
+  const session = createJulia({ distribution: base + 'distribution.json', worker: () => worker });
+  assert.throws(() => session.server(), /running server/);
+  await session.boot();
+  const server = session.server({ socketPath: () => '/socket' });
+  assert.equal(await (await server.fetch(new URL('/echo?q=1', base))).text(), 'OK');
+  const ws = new server.WebSocket('ws://127.0.0.1/');
+  assert.equal(await new Promise(resolve => { ws.onmessage = event => resolve(event.data); }), 'OK');
+  await session.terminate();
+  assert.equal(ws.readyState, ws.CLOSED);
+  await assert.rejects(server.fetch(base), /ended/);
 });

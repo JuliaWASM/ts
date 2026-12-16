@@ -18,7 +18,7 @@ export declare function checkPackaging(d: Descriptor, packaging: unknown): unkno
 export declare function launchConfig(d: Descriptor, options?: object): {
   args: string[]; env: Record<string, string>; dirs: string[];
   files: ({ path: string; text: string } | { path: string; data: string | Uint8Array | ArrayBuffer | Blob | ReadableStream<Uint8Array> } | { path: string; dist: string })[];
-  persist: { path: string; name: string; temporary?: string }[];
+  persist: { path: string; name: string; temporary?: string; seed?: { path: string; name: string } }[];
   terminal: { cols: number; rows: number } | null;
   readOnly: string[]; bundles: { file: string; at: string }[];
   network: { mode: "offline" | "packages"; proxyURL: string | null };

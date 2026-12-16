@@ -5,7 +5,8 @@ const formats = {
 };
 
 export const objectTypes = Object.freeze({ wasm: 'application/wasm', json: 'application/json',
-  jl: 'text/plain', html: 'text/html' });
+  jl: 'text/plain', html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css',
+  png: 'image/png', woff: 'font/woff', woff2: 'font/woff2' });
 
 export const validSHA = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const validVersion = (value) => typeof value === 'string' && /^[0-9][A-Za-z0-9.-]{0,62}$/.test(value);
@@ -31,8 +32,8 @@ export function descriptorKey(pin) {
 }
 
 export function objectKey(file) {
-  const format = Object.hasOwn(formats, file.role) && formats[file.role];
-  if (!format || !validSHA(file.sha256) || !isRelativePath(file.path) ||
+  const format = file.role === 'frontend' ? file.path?.split('.').at(-1) : Object.hasOwn(formats, file.role) && formats[file.role];
+  if (!Object.hasOwn(objectTypes, format) || !validSHA(file.sha256) || !isRelativePath(file.path) ||
       !file.path.split('/').every((part) => /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part)) ||
       !file.path.endsWith('.' + format)) {
     throw new JuliaError('contract', `File cannot be mapped to the mirror: ${file.path}`, { stage: 'verify' });

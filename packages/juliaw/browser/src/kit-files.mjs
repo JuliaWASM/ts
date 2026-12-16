@@ -37,6 +37,7 @@ export const kitFiles = [
   "src/index.mjs",
   "src/kit-files.mjs",
   "src/kit.mjs",
+  "src/loopback-http.mjs",
   "src/osc.mjs",
   "src/range.mjs",
   "src/session.mjs",

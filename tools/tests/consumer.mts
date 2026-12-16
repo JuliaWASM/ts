@@ -9,6 +9,11 @@ await probe(descriptor, { mirror: new URL('/mirror/', location.href) });
 const session = createJulia({ distribution: descriptor, mirror: '/mirror/', terminal: null });
 session.on('output', ({ bytes, fd }) => console.log(new TextDecoder().decode(bytes), fd));
 await session.boot();
+if (descriptor.features?.server) {
+  const server = session.server({ socketPath: url => url.pathname, beforeMessage: () => session.fs.flush() });
+  await server.fetch(new URL("/ping", location.href));
+  new server.WebSocket("ws://127.0.0.1/");
+}
 const end = await session.done;
 if (end.kind === 'crash') console.error(end.error.code, end.error.stage);
 

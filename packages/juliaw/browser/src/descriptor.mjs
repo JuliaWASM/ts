@@ -11,7 +11,7 @@ export const FEATURES = ['jspi', 'memory64', 'table64', 'exnref', 'legacyExcepti
   'sharedMemory', 'isolation'];
 // What every distribution needs from the engine for host contract 1.
 export const HOST_REQUIRES = ['jspi', 'worker', 'crypto', 'wasmCompile'];
-export const ROLES = ['packaging', 'manifest', 'code', 'data', 'files', 'startup', 'notice'];
+export const ROLES = ['packaging', 'manifest', 'code', 'data', 'files', 'startup', 'notice', 'frontend'];
 
 export class JuliaError extends Error {
   constructor(code, message, fields = {}) {
@@ -129,6 +129,15 @@ export function validateDescriptor(d, host = { contract: HOST_CONTRACT, targets:
   for (const b of launch.bundles ?? []) if (!isGuestPath(b?.file) || !isGuestPath(b.at)) fail('launch.bundles');
   if (launch.home !== undefined && (!isGuestPath(launch.home.path) ||
       (launch.home.temporary !== undefined && !isGuestPath(launch.home.temporary)))) fail('launch.home');
+  const seed = launch.home?.seed;
+  if (seed !== undefined && (!isGuestPath(seed) || seed.endsWith('/') || seed.includes('//') ||
+      !launch.home.temporary)) fail('launch.home.seed');
+  const server = d.features?.server;
+  if (server !== undefined || d.protocols?.server !== undefined) {
+    if (d.protocols?.server !== 1 || !Number.isInteger(server?.port) || server.port < 1 || server.port > 65535 ||
+        launch.terminal || byPath.get(server.page)?.role !== 'frontend' || !server.page.endsWith('.html'))
+      fail('features.server');
+  }
   const rich = d.features?.richDisplay;
   if (rich !== undefined && (byPath.get(rich.file)?.role !== 'startup' || !isGuestPath(rich.path) || !envName(rich.env)))
     fail('features.richDisplay');
@@ -214,7 +223,9 @@ export function launchConfig(d, options = {}) {
     if (home.kind === 'indexeddb') {
       if (typeof home.name !== 'string' || !/^[\w.:-]{1,128}$/.test(home.name))
         throw new JuliaError('storage', 'home.name must be 1–128 letters, digits, ".", ":", "_" or "-"');
-      persist.push({ path: launch.home.path, name: home.name, ...(launch.home.temporary ? { temporary: launch.home.temporary } : {}) });
+      const { path, temporary, seed } = launch.home;
+      persist.push({ path, name: home.name, ...(temporary ? { temporary } : {}),
+        ...(seed ? { seed: { path: seed, name: '.image-' + d.image.code.sha256 } } : {}) });
     } else if (home.kind === 'memory') {
       dirs.unshift(launch.home.path);
     } else throw new JuliaError('storage', `unknown home kind ${home.kind}`);

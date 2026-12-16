@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds, checks and stages Julia distributions (schema julia-distribution/1).
 //
-//   julia-distribution build <source.json> --image <dir> --out <dir> [--link]
+//   julia-distribution build <source.json> --image <dir> [--frontend <dir>] --out <dir> [--link]
 //       Reads a source definition and a built image directory, writes the
 //       descriptor (distribution.json) and the file set to <dir>, and prints
 //       the pin {url, size, sha256}. Carriers are copied byte for byte.
@@ -17,7 +17,7 @@
 // Node 24, no network, no dependencies.
 import { createHash } from 'node:crypto';
 import { copyFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, openSync, readSync,
-  closeSync, readFileSync, statSync, writeFileSync, unlinkSync, realpathSync } from 'node:fs';
+  closeSync, readFileSync, readdirSync, statSync, writeFileSync, unlinkSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, relative } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createBrotliCompress, createGzip, constants as zlib } from 'node:zlib';
@@ -156,7 +156,7 @@ function juliaVersionInfo(text) {
 }
 
 // --- build -----------------------------------------------------------------
-async function build(sourcePath, { image, out, link }) {
+async function build(sourcePath, { image, frontend, out, link }) {
   const sourceText = readFileSync(sourcePath);
   const src = JSON.parse(sourceText);
   if (src.schema !== SOURCE_SCHEMA) die(`${sourcePath}: schema must be ${SOURCE_SCHEMA}`);
@@ -253,8 +253,20 @@ async function build(sourcePath, { image, out, link }) {
     const f = await add(r.file, 'startup', resolve(sourceDir, r.from ?? join(image, r.file)));
     features.richDisplay = { file: f.path, path: r.path, env: r.env, protocol: r.protocol ?? 'osc-5157/1' };
   }
+  const site = resolve(frontend ?? image);
+  if (src.features?.server) {
+    const { port, page, assets } = src.features.server;
+    features.server = { port, page };
+    for (const path of [page, ...assets]) {
+      if (!isRelativePath(path)) die('invalid frontend path');
+      const from = join(site, path);
+      if (statSync(from).isDirectory()) {
+        for (const file of readdirSync(from).sort()) await add(path + '/' + file, 'frontend', join(from, file));
+      } else await add(path, 'frontend', from);
+    }
+  }
   const notices = [];
-  for (const n of src.notices ?? []) notices.push((await add(n, 'notice')).path);
+  for (const n of src.notices ?? []) notices.push((await add(n, 'notice', join(site, n))).path);
 
   const launch = { ...(src.launch ?? {}) };
   if (launch.files) {
@@ -344,7 +356,7 @@ function options(args) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--link' || a === '--gzip' || a === '--brotli') o[a.slice(2)] = true;
-    else if (a === '--image' || a === '--out') o[a.slice(2)] = args[++i];
+    else if (a === '--image' || a === '--frontend' || a === '--out') o[a.slice(2)] = args[++i];
     else o._.push(a);
   }
   return o;
@@ -358,7 +370,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     else if (command === 'verify' && o._.length === 1) await verify(o._[0]);
     else if (command === 'stage' && o._.length === 2) await stage(o._[0], o._[1], o);
     else if (command === 'pin' && o._.length === 1) pin(o._[0]);
-    else die('usage: julia-distribution build <source.json> --image <dir> --out <dir> [--link] | verify <dir> | stage <dir> <dest> [--gzip] [--brotli] [--link] | pin <descriptor>');
+    else die('usage: julia-distribution build <source.json> --image <dir> [--frontend <dir>] --out <dir> [--link] | verify <dir> | stage <dir> <dest> [--gzip] [--brotli] [--link] | pin <descriptor>');
   } catch (e) {
     die(e.message);
   }

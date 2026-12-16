@@ -11,7 +11,7 @@ import { checkFile, planRelease } from './plan.mjs';
 
 const exec = promisify(execFile);
 const origin = 'https://reader.example';
-const usage = `node tools/edge/index.mjs <plan|upload|verify> --stage DIR --approved FILE --base URL [--bucket NAME]
+const usage = `node tools/edge/index.mjs <plan|upload|verify> --stage DIR --approved FILE --base URL [--bucket NAME] [--catalogue FILE]
 Upload defaults to --mode wrangler and dry run. Use --apply to write, or --dry-run to print explicitly.
 S3 uses --mode s3 --endpoint URL --profile NAME. Wrangler accepts an optional --jurisdiction NAME.
 Upload --promote --apply also takes --previous-dir DIR. Verify --promote includes the channel.`;
@@ -215,7 +215,7 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === '--help') { console.log(usage); return; }
   const { values } = parseArgs({ args, options: {
-    stage: { type: 'string' }, approved: { type: 'string' }, base: { type: 'string' }, bucket: { type: 'string' },
+    stage: { type: 'string' }, catalogue: { type: 'string' }, approved: { type: 'string' }, base: { type: 'string' }, bucket: { type: 'string' },
     mode: { type: 'string', default: 'wrangler' }, jurisdiction: { type: 'string' }, endpoint: { type: 'string' }, profile: { type: 'string' }, 'previous-dir': { type: 'string' },
     'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, promote: { type: 'boolean' },
   } });

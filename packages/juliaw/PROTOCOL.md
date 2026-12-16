@@ -35,3 +35,21 @@ Both ends check every message on arrival: the `type` must be one the receiver ac
 | `{type: 'crash', error}` | `{code, message, stage, …}`: a start failure, a trap (the host's recorded failure), a protocol error, or a failed final commit of the home. |
 
 Exactly one of `exit` or `crash` ends a session; the page then terminates the worker. A worker `error` event (a script that failed to load, an engine abort) is a `crash` with code `worker`. Every terminal path (exit, crash, `terminate()`, `close()`, an aborted signal) also settles a pending `boot()`.
+
+## Server protocol 1
+
+A descriptor declaring `protocols.server = 1` and `features.server = {port, page}` enables
+`session.server()` after boot. The server program and environment come from `launch`.
+The adapter waits for its own readiness signal before connecting. The worker accepts
+`{type: 'loopback', id, op, ...}` only during a running server session and limits
+connects to the descriptor port. The host relay in `browser/host/loopback.mjs`
+validates each stream's connect, data, ack, end and close messages. Invalid streams
+can be refused or ignored independently. Session termination disposes all streams.
+
+The page receives a fetch function for buffered HTTP/1.1 requests and a WebSocket
+constructor for text and binary messages. Both reach the same in-worker virtual
+listener. No native socket opens. The adapter decides which URLs to route.
+`path(url)` defaults to pathname plus query. `socketPath(url)` defaults to `path`.
+`beforeMessage()` can await a filesystem flush before delivering each socket
+message in order. Subprotocol negotiation, extensions, streaming HTTP responses,
+redirect handling and TLS are outside this protocol.

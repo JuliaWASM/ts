@@ -31,8 +31,8 @@ test('the Worker serves and verifies the planner layout from local R2', { skip: 
 
   await t.test('layout, methods and preflight reject unknown paths and publish CORS for real keys', async () => {
     const unrelated = [
-      'unlisted.txt', 'v1/sha256/' + '0'.repeat(64) + '.zip', 'v1/channels/pluto-plants/stable.json',
-      'v1/releases/pluto-welcome/1.0/' + '0'.repeat(64) + '/distribution.json',
+      'unlisted.txt', 'v1/sha256/' + '0'.repeat(64) + '.zip', 'v1/channels/unknown/stable.json',
+      'v1/releases/unknown/1.0/' + '0'.repeat(64) + '/distribution.json',
     ];
     for (const key of unrelated) {
       await worker.bucket.put(key, 'hidden');
