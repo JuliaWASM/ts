@@ -19,7 +19,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory "$site"
 
 Open [http://127.0.0.1:8000/lab/](http://127.0.0.1:8000/lab/). **Starting Julia…** changes to **2**. The loader starts an invisible interactive Julia session (the REPL). At the first prompt, `main.mjs` sends `println(1+1)` and displays the result.
 
-Starting from npm? Run `npm install @julialang/juliaw` and follow the [two-file website example](docs/hosting.md#add-julia-to-your-website).
+The npm REPL example works with the published 0.1.0 kit. Server distributions require 0.2.0, currently in this checkout. Run `npm install @julialang/juliaw` and follow the [two-file website example](docs/hosting.md#add-julia-to-your-website).
 
 ## Choose a distribution
 

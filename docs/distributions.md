@@ -87,7 +87,7 @@ The recipe prepares a launcher and invokes `julia-wasm-repl-image` with `--compi
 
 ## Node 24 distribution tools
 
-For a **new** distribution, install `@julialang/juliaw` and supply the matching staged image and source recipe. Keep the output directory separate. To reproduce the existing REPL **use its [original producer](R2.md#stage-the-first-release)**.
+The published 0.1.0 CLI supports the REPL. Server support is pending release in 0.2.0. Use the CLI from this checkout for server recipes. For a **new** distribution, install `@julialang/juliaw` and supply the matching staged image and source recipe. Keep the output directory separate. To reproduce the existing REPL **use its [original producer](R2.md#stage-the-first-release)**.
 
 ```sh
 node_modules/.bin/julia-distribution build source.json --image ./image --out ./dist
@@ -139,4 +139,6 @@ The 0.2.0 kit adds `server: 1` to the version 1 schemas while keeping host contr
 
 The CLI takes `--frontend DIR` for the page, assets and notices, defaulting to the image directory. Supply files or flat directories. The descriptor records the port and page and pins each frontend file with role `frontend`. Use the [supported extensions](../packages/juliaw/browser/src/edge-layout.mjs). An optional seed requires a temporary mount. With an IndexedDB home the host stages the seed under `.image-<code-sha256>` and links the guest path to it. A memory home reads the image files directly.
 
-Call `const assets = await prepareDistribution()`, create the session with `createJulia({ ...assets.options, home: { kind: "indexeddb", name: "demo" } })` and subscribe to the application’s readiness signal before booting. After boot and readiness, `session.server()` provides buffered HTTP and WebSocket access to the guest port. Resolve frontend files against `assets.options.mirror`. The application adapter owns rendering and routing. See the [worker protocol](../packages/juliaw/PROTOCOL.md#server-protocol-1).
+For a server named `demo`, install its reviewed catalogue pin under the key `demo` in `juliaw-site.js`. For example, use the [pin configuration above](#pin-a-release) with `const releases = { ...catalogue, demo: { status: "available", pin } }` and a pin whose URL starts with `v1/releases/demo/`. Set `defaultMirror` to the mirror serving those bytes, include it in `mirrors` and update `shellRevision`.
+
+Call `const assets = await prepareDistribution({ distribution: "demo" })`, create the session with `createJulia({ ...assets.options, home: { kind: "indexeddb", name: "demo" } })` and subscribe to the application’s readiness signal before booting. After boot and readiness, `session.server()` provides buffered HTTP and WebSocket access to the guest port. Resolve frontend files against `assets.options.mirror`. The application adapter owns rendering and routing. See the [worker protocol](../packages/juliaw/PROTOCOL.md#server-protocol-1).

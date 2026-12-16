@@ -53,3 +53,13 @@ listener. No native socket opens. The adapter decides which URLs to route.
 `beforeMessage()` can await a filesystem flush before delivering each socket
 message in order. Subprotocol negotiation, extensions, streaming HTTP responses,
 redirect handling and TLS are outside this protocol.
+
+The browser types describe the calling conventions. The bridge implements a
+subset for trusted guest servers. Each fetch opens one connection, sends
+`Connection: close` and buffers the reply until EOF. Cancellation rejects with
+the signal reason. Short Content-Length bodies and incomplete chunk framing
+reject with TypeError. HEAD and bodyless statuses need no payload. Trailers
+are consumed and discarded. There is no browser cookie jar or automatic
+content decoding. A socket needs a 101 response to open. Closing during
+connection cancels the upgrade and produces an unclean close with code 1006.
+The bridge does not validate Sec-WebSocket-Accept or negotiate protocols.
