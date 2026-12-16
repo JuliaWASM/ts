@@ -1,0 +1,356 @@
+#!/usr/bin/env node
+import { packageImage, writeMirror } from './package.mjs';
+import { descriptorKey, objectKey, validName, validVersion } from '../../packages/juliaw/browser/src/edge-layout.mjs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, symlinkSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import pins from './pins.json' with { type: 'json' };
+import host from '../../packages/juliaw/browser/host/HOST.json' with { type: 'json' };
+
+const steps = { clone, toolchain, native, sdk, wasm, packages, image, pack, build, mirror, upload };
+const strings = 'workdir mirrors from only native apps runtime depot precompile workload patches notices name version approved base'.split(' ');
+const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: {
+  ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
+  help: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }
+} });
+if (opt.help) {
+  console.log(`node build.mjs PROJECT --workdir DIR [--from STEP | --only STEP]
+Steps: ${Object.keys(steps).join(' → ')}
+Reuse: --mirrors DIR --native FILE --apps DIR --runtime DIR --depot DIR
+Image: --workload FILE --precompile FILE --patches DIR --notices FILE
+Output: --name NAME --version VERSION
+Upload: --approved FILE --base URL [--dry-run | --apply]`);
+  process.exit();
+}
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+const read = path => readFileSync(path, 'utf8');
+const mkdir = path => mkdirSync(path, { recursive: true });
+function run(cmd, args, options = {}) {
+  console.log('+', cmd, ...args);
+  execFileSync(cmd, args, { stdio: 'inherit', ...options });
+}
+const output = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
+const root = resolve(import.meta.dirname, '../..');
+const work = resolve(opt.workdir ?? '.distribution-build');
+const sources = join(work, 'sources');
+const repo = name => join(sources, name);
+const src = repo('julia');
+const tools = join(work, 'toolchain', 'tools');
+const nativeDir = join(work, 'native');
+const julia = resolve(opt.native ?? join(nativeDir, 'usr/bin/julia'));
+const apps = resolve(opt.apps ?? join(work, 'apps'));
+const project = resolve(positionals[0] ?? '.');
+const depot = resolve(opt.depot ?? join(work, 'depot'));
+const split = join(work, 'image');
+const packed = join(work, 'packed');
+const cli = join(root, 'packages/juliaw/bin/julia-distribution.mjs');
+const name = opt.name ?? 'my-julia';
+const version = opt.version ?? '1.0.0';
+const stage = join(work, 'stage');
+const dist = join(stage, name);
+const node = process.execPath;
+const { repositories } = pins;
+const revision = repositories.julia.commit;
+
+function clone() {
+  check(host.commit === repositories['julia-wasi-host'].commit && host.juliaContract.commit === revision,
+    'The kit host and build pins differ');
+  mkdir(sources);
+  for (const [name, pin] of Object.entries(repositories)) {
+    const dir = repo(name);
+    const bare = !['julia', 'julia-wasi-host'].includes(name);
+    const url = opt.mirrors ? pathToFileURL(resolve(opt.mirrors, name)).href : pin.url;
+    if (!existsSync(join(dir, bare ? 'HEAD' : '.git/HEAD')))
+      run('git', ['init', '-q', ...(bare ? ['--bare'] : []), dir]);
+    const git = (...args) => run('git', ['-C', dir, ...args]);
+    if (!output('git', '-C', dir, 'branch', '--list', 'source')) {
+      git('fetch', '--depth=1', '--no-tags', url, pin.commit + ':refs/heads/source');
+    }
+    const rev = ref => output('git', '-C', dir, 'rev-parse', ref);
+    check(rev('refs/heads/source') === pin.commit, 'Wrong revision in ' + dir);
+    if (!bare) {
+      if (!existsSync(join(dir, '.git/index'))) git('checkout', '-q', '--detach', pin.commit);
+      check(rev('HEAD') === pin.commit, 'Wrong checkout in ' + dir);
+      git('diff', '--quiet', 'HEAD', '--');
+    }
+    if (pin.source) {
+      const file = read(join(sources, pin.source));
+      check(file.includes(pin.key + '_WASI_SHA1 := ' + pin.commit) && file.includes(pin.url),
+        'Pin disagrees with ' + pin.source);
+    }
+    console.log('verified', name, pin.commit);
+  }
+}
+
+const make = (dir, ...args) => run('make', ['-j4', '-C', dir, 'PYTHON=python3', ...args]);
+function configure(dir, config) {
+  if (!existsSync(join(dir, 'Makefile'))) make(src, 'O=' + dir, 'configure');
+  if (config) writeOnce(join(dir, 'Make.user'), config);
+}
+function writeOnce(path, text) {
+  if (!existsSync(path)) writeFileSync(path, text);
+  check(read(path) === text, 'Changed inputs in ' + path + '. Use a fresh workdir.');
+}
+
+function toolchain() {
+  const arch = { arm64: 'aarch64', x64: 'x86_64' }[process.arch];
+  check(arch && process.platform === 'linux', 'Use GNU/Linux on aarch64 or x86_64');
+  const cache = join(work, 'downloads');
+  mkdir(cache);
+  if (!existsSync(join(work, 'toolchain'))) {
+    publish(join(work, 'toolchain'), dest => {
+      for (const pin of pins.hostTools.filter(p => p.arch === arch)) {
+        const archive = join(cache, pin.url.split('/').pop());
+        if (!existsSync(archive)) {
+          run('curl', ['-fL', '--retry', '3', '-o', archive + '.part', pin.url]);
+          renameSync(archive + '.part', archive);
+        }
+        check(output('sha512sum', archive).split(' ')[0] === pin.sha512, 'Bad SHA-512. Remove ' + archive);
+        run('tar', ['-xzf', archive, '-C', dest, '--exclude=lib/clang/*/lib/wasm*']);
+      }
+    });
+  }
+  for (const cmd of ['clang', 'llvm-tblgen', 'wasm-ld'])
+    check(output(join(tools, cmd), '--version').includes('23.1.4'), 'Expected 23.1.4 ' + cmd);
+  run('unshare', ['--user', '--map-current-user', '--net', 'true']);
+}
+
+function native() {
+  if (!opt.native) {
+    configure(nativeDir);
+    make(nativeDir);
+    make(nativeDir, 'julia-image');
+  }
+  verifyNative();
+}
+function verifyNative() {
+  const commit = output(julia, '--startup-file=no', '-e', 'print(Base.GIT_VERSION_INFO.commit)');
+  console.log('native Julia', commit);
+  check(commit === revision || (opt.runtime && commit === pins.sourceModeNative.commit),
+    'Expected native Julia ' + revision);
+}
+function verifyPrefix(prefix) {
+  const info = read(join(prefix, 'share/julia/base/version_git.jl'));
+  check(/GitVersionInfo\(\s*"([0-9a-f]{40})"/.exec(info)?.[1] === revision, 'Expected installed Julia ' + revision + ' in ' + prefix);
+}
+const jit = join(work, 'jit');
+const lean = join(work, 'lean');
+const producer = join(jit, 'wasm-bootstrap/wasm64/release/producer');
+
+function sdk() {
+  const overrides = Object.entries(repositories).filter(([,p]) => p.key).map(([name,p]) => {
+    const key = ['HOST','NOTICES'].includes(p.key) ? 'WASI_' + p.key : p.key + '_WASI';
+    return `override ${key}_GIT_URL := ${pathToFileURL(repo(name)).href}`;
+  }).join('\n');
+  const common = `XC_HOST := wasm64-wasip1
+WASI_TOOLCHAIN_BINDIR := ${tools}
+LLVM_HOST_TABLEGEN := ${tools}/llvm-tblgen
+WASI_NODE := ${node}
+WASI_PYTHON := python3
+WASI_JULIA_IMAGE := ${resolve(julia, '../julia-image')}
+WASI_JULIA_SOURCE_URL := ${repositories.julia.url}
+USE_BINARYBUILDER := 0
+USE_SYSTEM_WASI_SDK := 0
+${overrides}
+`;
+  configure(jit, common + 'WASM_RUNTIME_CODEGEN := 1\n');
+  mkdir(producer);
+  writeOnce(join(producer, 'Make.wasi-image-producer.user'),
+    `WASI_LLVM_PREFIX := ${jit}/usr\noverride WASI_STACK_SIZE := 33554432\noverride WASI_MAX_MEMORY := 0\n${overrides}\n`);
+  configure(lean, common + `JULIACODEGEN := none\nWASI_IMAGE_PRODUCER := ${producer}\n`);
+  make(join(jit, 'deps'), 'install-wasi-sdk');
+  make(join(jit, 'deps'), 'extract-wasi-jll-recipes', 'check-wasi-host');
+  make(join(jit, 'stdlib'), 'install-wasi-stdlibs');
+}
+
+function wasm() {
+  if (opt.runtime || opt.apps) {
+    console.log('Reusing', resolve(opt.runtime ?? apps));
+    return verifyPrefix(resolve(opt.runtime ?? apps));
+  }
+  check(existsSync(resolve(julia, '../julia-image')), 'Need the matching native julia-image next to julia');
+  make(join(jit, 'deps'), 'install-llvm');
+  make(jit, 'julia-src-release');
+  make(jit);
+  const prefix = join(work, 'runtime');
+  make(jit, 'install', 'prefix=' + prefix);
+  make(repo('julia-wasi-host'), 'distribution', 'JULIA_SOURCE=' + src, 'prefix=' + prefix,
+    'WASI_NOTICES_GIT_URL=' + pathToFileURL(repo('julia-wasi-notices')).href);
+  make(lean, 'install-wasm-app-tools', 'prefix=' + apps, 'WASI_IMAGE_COMPILER_BUILD=' + jit);
+  verifyPrefix(apps);
+}
+
+function publish(path, create) {
+  check(!existsSync(path), 'Output exists: ' + path);
+  const tmp = mkdtempSync(path + '.partial-');
+  try {
+    create(tmp);
+    renameSync(tmp, path);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+const input = join(work, 'project');
+function packages() {
+  verifyNative();
+  mkdir(depot);
+  const manifest = read(join(input, 'Manifest.toml'));
+  run(julia, ['--startup-file=no', '--project=' + input, '-e',
+    `using Pkg
+     m = Pkg.Types.read_manifest(joinpath(dirname(Base.active_project()), "Manifest.toml"))
+     m.julia_version == v"1.14.0-beta2" || error("Resolve with Julia 1.14.0-beta2 first")
+     any(e -> !isnothing(e.path), values(m)) && error("Replace path dependencies with pinned package trees")
+     Pkg.instantiate(; platform=Base.BinaryPlatforms.Platform("wasm64", "wasi"),
+                     allow_build=false, allow_autoprecomp=false, update_registry=false)`],
+    { env: { ...process.env, JULIA_DEPOT_PATH: depot + ':', JULIA_LOAD_PATH: '@:@stdlib' } });
+  check(read(join(input, 'Manifest.toml')) === manifest, 'Instantiation changed the lockfile. Resolve the project first.');
+}
+
+function image() {
+  verifyNative();
+  const base = resolve(opt.runtime ?? apps);
+  verifyPrefix(base);
+  if (existsSync(split)) return verifyPrefix(split);
+  const tmp = mkdtempSync(join(work, 'prepare-'));
+  try {
+    let source = depot;
+    if (patches.length) {
+      source = join(tmp, 'patched');
+      cpSync(join(depot, 'packages'), join(source, 'packages'), { recursive: true });
+      for (const patch of patches) run('git', ['apply', '--no-index', patch], {
+        cwd: source, env: { ...process.env, GIT_CEILING_DIRECTORIES: tmp }
+      });
+      console.warn('Adapted sources. Review every tree and artifact diagnostic before redistribution.');
+    }
+    const lookup = source === depot ? depot : source + ':' + depot;
+    if (opt.runtime) {
+      const data = join(tmp, 'data');
+      mkdir(data);
+      cpSync(join(src, 'VERSION'), join(data, 'VERSION'));
+      symlinkSync(join(base, 'share/julia/stdlib'), join(data, 'stdlib'));
+      publish(split, out => {
+        const share = join(out, 'share/julia');
+        run('unshare', ['--user', '--map-current-user', '--net', julia, '--startup-file=no', '--project=@stdlib',
+          join(src, 'contrib/wasm-image/prepare-project.jl'), input, data, share, lookup, 'wasm64',
+          patches.length ? 'yes' : 'no'], { env: { ...process.env, JULIA_DEPOT_PATH: depot + ':' } });
+        for (const part of ['base','stdlib','Compiler','JuliaLowering','JuliaSyntax','cert.pem','terminfo'])
+          cpSync(join(base, 'share/julia', part), join(share, part), { recursive: true });
+        mkdir(join(out, 'bin'));
+        const wasm = join(base, 'bin/julia.wasm');
+        if (existsSync(wasm + '.data.json')) {
+          for (const f of readdirSync(join(base, 'bin')).filter(f => f.startsWith('julia.wasm')))
+            cpSync(join(base, 'bin', f), join(out, 'bin', f));
+        } else run('python3', [join(src, 'contrib/wasm-split-data.py'), wasm, join(out, 'bin/julia.wasm'), '--chunk-size', '24000000']);
+      });
+    } else {
+      const args = [input, split, '--compiler=yes', '--browser'];
+      if (opt.precompile) args.push('--precompile', resolve(opt.precompile));
+      if (patches.length) args.push('--allow-adapted');
+      let prefix = apps;
+      if (opt.workload) {
+        prefix = join(tmp, 'apps');
+        cpSync(apps, prefix, { recursive: true, verbatimSymlinks: true });
+        const program = join(prefix, 'share/julia/wasi/wasm-image/project.jl');
+        cpSync(opt.workload, join(program, '../workload.jl'));
+        writeFileSync(program, read(program) + '\nBase.include(Main, joinpath(@__DIR__, "workload.jl"))\n');
+      }
+      const env = { ...process.env, JULIA: julia, JULIA_DEPOT_PATH: lookup, NODE: node, TMPDIR: work };
+      run(join(prefix, 'bin/julia-wasm-image'), [...args, '--check'], { env });
+      run(join(prefix, 'bin/julia-wasm-image'), args, { env });
+    }
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+  verifyPrefix(split);
+}
+
+function pack() {
+  verifyPrefix(split);
+  if (existsSync(packed)) return;
+  publish(packed, out => {
+    packageImage(split, out);
+    const notice = 'THIRD-PARTY-NOTICES.html';
+    const notices = opt.notices ?? join(opt.runtime ?? join(work, 'runtime'), 'share/julia', notice);
+    if (!opt.notices) console.warn('Runtime notices only. Review package licences and supply --notices before publishing.');
+    cpSync(notices, join(out, notice));
+    const recipe = JSON.parse(read(join(root, 'distributions/julia-repl/source.json')));
+    const path = '/depot/environments/image';
+    const launch = recipe.launch;
+    launch.env.JULIA_PROJECT = path;
+    launch.env.JULIA_LOAD_PATH = '@:@stdlib';
+    const source = { schema: recipe.schema, name, version, julia: { version: read(join(src, 'VERSION')).trim() },
+      requires: recipe.requires, image: recipe.image, launch, environments: [{ path, role: 'project' }],
+      notices: [notice], protocols: recipe.protocols };
+    writeFileSync(join(out, 'source.json'), JSON.stringify(source, null, 2) + '\n');
+  });
+}
+function build() {
+  mkdir(stage);
+  if (!existsSync(dist)) publish(dist, out => run(node, [cli, 'build', join(packed, 'source.json'),
+    '--image', packed, '--out', out, '--link']));
+  run(node, [cli, 'verify', dist]);
+}
+function mirror() {
+  const site = join(work, 'site');
+  run(node, [cli, 'verify', dist]);
+  if (!existsSync(site)) publish(site, out => writeMirror(dist, join(root, 'packages/juliaw/browser'), out));
+  console.log('Serve', site, 'and open /app/');
+}
+function upload() {
+  if (!opt.approved && !opt.apply && opt['dry-run']) {
+    run(node, [cli, 'verify', dist]);
+    const d = JSON.parse(read(join(dist, 'distribution.json')));
+    for (const f of d.files) console.log(f.size, objectKey(f).key);
+    console.log(descriptorKey({ name: d.name, version: d.version, sha256: hash(join(dist, 'distribution.json')) }));
+    return;
+  }
+  check(opt.approved && opt.base, 'Edge upload needs --approved FILE --base URL and a matching public catalogue pin');
+  run(node, [join(root, 'tools/edge/index.mjs'), 'upload', '--mode', 'wrangler', opt.apply ? '--apply' : '--dry-run',
+    '--stage', stage, '--approved', resolve(opt.approved), '--base', opt.base]);
+}
+
+const patches = opt.patches ? readdirSync(opt.patches).filter(f => f.endsWith('.patch')).sort()
+  .map(f => resolve(opt.patches, f)) : [];
+function lockInputs() {
+  mkdir(input);
+  const files = ['Project.toml', 'Manifest.toml'];
+  if (existsSync(join(project, 'LocalPreferences.toml'))) files.push('LocalPreferences.toml');
+  for (const file of files) writeOnce(join(input, file), read(join(project, file)));
+  const hashes = { files: files.map(f => hash(join(input, f))), patches: patches.map(hash),
+    precompile: opt.precompile && hash(opt.precompile), workload: opt.workload && hash(opt.workload),
+    notices: opt.notices && hash(opt.notices) };
+  writeOnce(join(work, 'inputs.json'), JSON.stringify({ revision, name, version, hashes, base: resolve(opt.runtime ?? apps),
+    mode: opt.runtime ? 'source' : 'bake' }, null, 2));
+}
+function main() {
+  check(process.versions.node.split('.')[0] >= 24, 'Use Node 24 or newer');
+  check(validName(name) && validVersion(version), 'Invalid release name or version');
+  check(/^[A-Za-z0-9_./+-]+$/.test(work), 'Choose a simple absolute workdir without spaces');
+  check(!opt.only || !opt.from, 'Choose --only or --from');
+  check(!opt.apply || !opt['dry-run'], 'Choose --apply or --dry-run');
+  check(!opt.runtime || (!opt.workload && !opt.precompile && !opt.apps), 'A runtime loads source packages. Use --apps for precompile hints.');
+  check(!opt.patches || patches.length, 'Expected *.patch in the patches directory');
+  const first = opt.only ?? opt.from ?? 'clone';
+  check(Object.hasOwn(steps, first), 'Unknown step: ' + first);
+  const names = Object.keys(steps);
+  const selected = opt.only ? [first] : names.slice(names.indexOf(first));
+  mkdir(work);
+  if (selected.some(k => ['packages','image','pack','build','mirror'].includes(k))) {
+    check(positionals.length === 1, 'Expected one project directory containing Project.toml and Manifest.toml');
+    lockInputs();
+  }
+  if (!opt.only && first !== 'upload' && !opt.approved && !opt.apply && !opt['dry-run']) selected.pop();
+  for (const step of selected) {
+    if (['toolchain', 'sdk'].includes(step) && !opt.only && (opt.runtime || opt.apps)) {
+      console.log('Reusing installed prefix, skipping', step);
+      continue;
+    }
+    const start = performance.now();
+    console.log('==>', step);
+    steps[step]();
+    console.log(step, ((performance.now() - start) / 1000).toFixed(2), 'seconds');
+  }
+}
+try { main(); }
+catch (error) { console.error('build-distribution:', error.message); process.exitCode = 1; }

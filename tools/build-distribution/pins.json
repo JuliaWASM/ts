@@ -1,0 +1,127 @@
+{
+  "repositories": {
+    "julia": {
+      "url": "https://github.com/pankgeorg/julia.git",
+      "commit": "9eceee8f8fdeb61f3dc6cb905e7703e265bc8022",
+      "branch": "juliaw-1.14"
+    },
+    "libuv": {
+      "url": "https://github.com/pankgeorg/libuv.git",
+      "commit": "4105d797501cfd704c7ab99b959ee38e11faa962",
+      "source": "julia/deps/libuv.version",
+      "key": "LIBUV"
+    },
+    "llvm-project": {
+      "url": "https://github.com/pankgeorg/llvm-project.git",
+      "commit": "8990a1c271e718af201e266f831151fe16be0df9",
+      "branch": "juliaw-1.14",
+      "source": "julia/deps/llvm.version",
+      "key": "LLVM"
+    },
+    "julia-wasi-host": {
+      "url": "https://github.com/pankgeorg/julia-wasi-host.git",
+      "commit": "96ed33484389f603e2a3dc02f9bd06860627a6d0",
+      "branch": "main",
+      "source": "julia/deps/wasi-host.version",
+      "key": "HOST"
+    },
+    "wasi-jll-recipes": {
+      "url": "https://github.com/pankgeorg/wasi-jll-recipes.git",
+      "commit": "aea472b3234fffcff23573e776d328efa667883d",
+      "branch": "main",
+      "source": "julia/deps/wasi-jll-recipes.version",
+      "key": "JLL_RECIPES"
+    },
+    "wasi-libc": {
+      "url": "https://github.com/pankgeorg/wasi-libc.git",
+      "commit": "780598b75222357be58b5a192195fc3adcec64c4",
+      "source": "julia/deps/wasi-sdk.version",
+      "key": "WASI_LIBC64"
+    },
+    "Distributed.jl": {
+      "url": "https://github.com/pankgeorg/Distributed.jl.git",
+      "commit": "a17a0353a7fb689034a0fb7a216ceea0b269451e",
+      "source": "julia/stdlib/Distributed.version",
+      "key": "DISTRIBUTED"
+    },
+    "Downloads.jl": {
+      "url": "https://github.com/pankgeorg/Downloads.jl.git",
+      "commit": "d8b2a1430e945519016853ca0d220cf148ff1e3e",
+      "source": "julia/stdlib/Downloads.version",
+      "key": "DOWNLOADS"
+    },
+    "LinearAlgebra.jl": {
+      "url": "https://github.com/pankgeorg/LinearAlgebra.jl.git",
+      "commit": "c35f1720f7a3f10f2cfe3a99324572da43d5c7b6",
+      "branch": "juliaw-1.14",
+      "source": "julia/stdlib/LinearAlgebra.version",
+      "key": "LINEARALGEBRA"
+    },
+    "NetworkOptions.jl": {
+      "url": "https://github.com/pankgeorg/NetworkOptions.jl.git",
+      "commit": "45f7a2ddbdcd3ed2282253975f30b75cc78b2883",
+      "source": "julia/stdlib/NetworkOptions.version",
+      "key": "NETWORKOPTIONS"
+    },
+    "Pkg.jl": {
+      "url": "https://github.com/pankgeorg/Pkg.jl.git",
+      "commit": "81a509acdabacad7aeff3f80120fcbd199dd30bb",
+      "branch": "juliaw-1.14",
+      "source": "julia/stdlib/Pkg.version",
+      "key": "PKG"
+    },
+    "julia-wasi-notices": {
+      "url": "https://github.com/pankgeorg/julia-wasi-notices.git",
+      "commit": "79524d0715539f04535d47edf39c27fb7768be04",
+      "branch": "main",
+      "source": "julia-wasi-host/notices.version",
+      "key": "NOTICES"
+    }
+  },
+  "sourceModeNative": {
+    "url": "https://github.com/JuliaLang/julia.git",
+    "commit": "1eaa2a1bb5a304a54f0d28704fe9af6eadc8cbf9"
+  },
+  "hostTools": [
+    {
+      "arch": "aarch64",
+      "url": "https://github.com/JuliaBinaryWrappers/LLVM_jll.jl/releases/download/LLVM-v23.1.4+2/LLVM.v23.1.4.aarch64-linux-gnu-cxx11-llvm_version+23.tar.gz",
+      "sha512": "3e76abce687195db2a3ae1207a31bf9d3127928b985848cfee97e18eb538be7b6b3ee82d518f05082bbfc695453d3c6581e84c46fc0370b9e2653b0bb272708a"
+    },
+    {
+      "arch": "x86_64",
+      "url": "https://github.com/JuliaBinaryWrappers/LLVM_jll.jl/releases/download/LLVM-v23.1.4+2/LLVM.v23.1.4.x86_64-linux-gnu-cxx11-llvm_version+23.tar.gz",
+      "sha512": "ed46f3c86371fa3f9173db3f3d730f4903cff3a69d08fd4dd060d335b773d70b0ea4723e03b0a0a3346f449c1380356aaa1a6e7f33d4410d395d5722abfcffdd"
+    },
+    {
+      "arch": "aarch64",
+      "url": "https://github.com/JuliaBinaryWrappers/libLLVM_jll.jl/releases/download/libLLVM-v23.1.4+2/libLLVM.v23.1.4.aarch64-linux-gnu-cxx11-llvm_version+23.tar.gz",
+      "sha512": "e8ef99a6c4bf714771f71e5dcf2d510af5300cf3ea5459b8d95541f649a9aba5d19080f35fe889886c8b9288ac1acd00fd2343db11dd09203d9afa9199a5d2a1"
+    },
+    {
+      "arch": "x86_64",
+      "url": "https://github.com/JuliaBinaryWrappers/libLLVM_jll.jl/releases/download/libLLVM-v23.1.4+2/libLLVM.v23.1.4.x86_64-linux-gnu-cxx11-llvm_version+23.tar.gz",
+      "sha512": "374fa03d244a10517fbd255382acf807b0295243ce2a07156b3283977fff9c6cfccadeb72ca3e2cfcd27a35b48bc3a9cd213df7ca0e9a62eaf3a13c56f80427e"
+    },
+    {
+      "arch": "aarch64",
+      "url": "https://github.com/JuliaBinaryWrappers/Clang_jll.jl/releases/download/Clang-v23.1.4+2/Clang.v23.1.4.aarch64-linux-gnu-cxx11-llvm_version+23.tar.gz",
+      "sha512": "40971df84e0c67ebae96e6bc02ed54043f8f1e8aeb208b2e1a13ff03f05e485c21794285842fc5f762071e5b9ec84f57a81b30937121980f98c3f17686659acb"
+    },
+    {
+      "arch": "x86_64",
+      "url": "https://github.com/JuliaBinaryWrappers/Clang_jll.jl/releases/download/Clang-v23.1.4+2/Clang.v23.1.4.x86_64-linux-gnu-cxx11-llvm_version+23.tar.gz",
+      "sha512": "cfef089a3d1a76d7a183077cfedabc6d86117707cd1eccc7e4e9a592ec2e5610438f0d658f3ff65578a90a4aeb441a6c7a35c7d8185b235395ae4a4cbe294dcd"
+    },
+    {
+      "arch": "aarch64",
+      "url": "https://github.com/JuliaBinaryWrappers/LLD_jll.jl/releases/download/LLD-v23.1.4+2/LLD.v23.1.4.aarch64-linux-gnu-cxx11-llvm_version+23.tar.gz",
+      "sha512": "dde6641f7794a2c0a193982b6a3047967258a5deb1e8bbffcfe62703f447fc7a97d172e675ee2c976acd0c91011ba6dacf9f0dd1ccbccad965c764408ca05d99"
+    },
+    {
+      "arch": "x86_64",
+      "url": "https://github.com/JuliaBinaryWrappers/LLD_jll.jl/releases/download/LLD-v23.1.4+2/LLD.v23.1.4.x86_64-linux-gnu-cxx11-llvm_version+23.tar.gz",
+      "sha512": "c6a3d229818b66c3d5e561c8c23e59c8e9f8772616c40009e8a6caedb007bcc7ed330cbb4f316ef1175ea3520a5f4cf3ce76b6676f1719948d6419f38e62941f"
+    }
+  ]
+}
