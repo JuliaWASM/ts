@@ -9,8 +9,8 @@ if ('juliaw' in window) {
 } else {
   const ready = Promise.resolve().then(() => {
     if (tags.length !== 1) throw invalid('Install exactly one juliaw.js module tag.');
-    const { distribution, mirror, sw, start = 'repl', assets } = tags[0].dataset;
-    const options = { distribution, mirror, sw, assets };
+    const { distribution, mirror, sw, scope, start = 'repl', assets } = tags[0].dataset;
+    const options = { distribution, mirror, sw, scope, assets };
     if (start === 'prepare') return prepareDistribution(options);
     if (start !== 'repl') throw invalid(`Invalid data-start value: ${start}`);
     return loadJulia(options, (detail) => emit('progress', detail));

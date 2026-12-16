@@ -26,7 +26,7 @@ function wait(promise, signal) {
   });
 }
 
-function workerLocation(value) {
+function workerLocation(value, requestedScope) {
   let url, scope;
   try {
     url = new URL(value ?? './juliaw-sw.js', location.href);
@@ -35,6 +35,12 @@ function workerLocation(value) {
   if (url.origin !== location.origin || url.username || url.password || /[?#]/.test(url.href) ||
       !location.href.startsWith(scope.href)) {
     throw loadError('contract', 'The service worker must be on this origin in a directory containing this page.');
+  }
+  if (scope.pathname === '/' && requestedScope !== '/') {
+    throw loadError('contract', 'The origin root requires an explicit root scope (data-scope="/" or scope: "/").');
+  }
+  if (requestedScope !== undefined && (requestedScope !== '/' || scope.pathname !== '/')) {
+    throw loadError('contract', 'Explicit scope "/" requires a service worker at the origin root.');
   }
   return { url, scope };
 }
@@ -120,7 +126,7 @@ export async function prepareDistribution(options = {}) {
     if (!globalThis.isSecureContext || !globalThis.navigator?.serviceWorker || !globalThis.crypto?.subtle) {
       throw loadError('unsupported', 'Julia requires service workers and Web Crypto on HTTPS or loopback.');
     }
-    const { url, scope } = workerLocation(options.sw);
+    const { url, scope } = workerLocation(options.sw, options.scope);
     const siteURL = new URL('src/site.mjs', scope);
     const site = await wait(import(/* @vite-ignore */ siteURL.href), signal);
     const selected = site.selection(options);

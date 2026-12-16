@@ -234,6 +234,7 @@ export interface PrepareOptions {
   distribution?: string
   mirror?: string | URL
   sw?: string | URL
+  scope?: "/"
   assets?: "online" | "cache-only"
   signal?: AbortSignal
 }

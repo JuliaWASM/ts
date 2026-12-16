@@ -11,6 +11,7 @@ import { singleRange } from '../../packages/juliaw/browser/src/range.mjs';
 import { modulePrefix } from '../../packages/juliaw/bin/julia-distribution.mjs';
 import { planRelease } from '../edge/plan.mjs';
 import { createJulia } from '../../packages/juliaw/browser/src/session.mjs';
+import { prepareDistribution } from '../../packages/juliaw/browser/src/kit.mjs';
 
 const sample = new URL('../../distributions/julia-repl/distribution.json', import.meta.url);
 const descriptor = JSON.parse(await readFile(sample));
@@ -162,4 +163,16 @@ test('initial and queued worker transfers crash and settle the session on DataCl
       await session.terminate();
     }
   }
+});
+
+test('the default worker at the document root requires an explicit root scope', async (t) => {
+  for (const [object, key, value] of [
+    [globalThis, 'location', { href: 'http://127.0.0.1/', origin: 'http://127.0.0.1' }],
+    [globalThis, 'isSecureContext', true],
+    [navigator, 'serviceWorker', {}],
+  ]) {
+    Object.defineProperty(object, key, { configurable: true, value });
+    t.after(() => Reflect.deleteProperty(object, key));
+  }
+  await assert.rejects(prepareDistribution(), { code: 'contract', message: /explicit.*root scope/i });
 });
