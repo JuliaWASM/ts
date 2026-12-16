@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util';
 import pins from './pins.json' with { type: 'json' };
 import host from '../../packages/juliaw/browser/host/HOST.json' with { type: 'json' };
 
-const steps = { clone, toolchain, native, sdk, wasm, packages, image, pack, build, mirror, upload };
+const steps = { clone, toolchain, native, packages, sdk, wasm, image, pack, build, mirror, upload };
 const strings = 'workdir mirrors from only native apps runtime depot precompile workload patches notices name version approved base'.split(' ');
 const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: {
   ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
@@ -19,6 +19,7 @@ const { values: opt, positionals } = parseArgs({ allowPositionals: true, options
 if (opt.help) {
   console.log(`node build.mjs PROJECT --workdir DIR [--from STEP | --only STEP]
 Steps: ${Object.keys(steps).join(' → ')}
+Optional: --only resolve writes a new Manifest.toml beside Project.toml
 Reuse: --mirrors DIR --native FILE --apps DIR --runtime DIR --depot DIR
 Image: --workload FILE --precompile FILE --patches DIR --notices FILE
 Output: --name NAME --version VERSION
@@ -138,8 +139,8 @@ function native() {
 function verifyNative() {
   const commit = output(julia, '--startup-file=no', '-e', 'print(Base.GIT_VERSION_INFO.commit)');
   console.log('native Julia', commit);
-  check(commit === revision || (opt.runtime && commit === pins.sourceModeNative.commit),
-    'Expected native Julia ' + revision);
+  check(commit === revision, `Expected native Julia ${revision}, got ${commit}. ` +
+    'Run --only native without --native and resolve the project with that build.');
 }
 function verifyPrefix(prefix) {
   const info = read(join(prefix, 'share/julia/base/version_git.jl'));
@@ -201,19 +202,31 @@ function publish(path, create) {
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 const input = join(work, 'project');
-function packages() {
+function runPkg(dir, ...args) {
   verifyNative();
   mkdir(depot);
-  const manifest = read(join(input, 'Manifest.toml'));
-  run(julia, ['--startup-file=no', '--project=' + input, '-e',
-    `using Pkg
-     m = Pkg.Types.read_manifest(joinpath(dirname(Base.active_project()), "Manifest.toml"))
-     m.julia_version == v"1.14.0-beta2" || error("Resolve with Julia 1.14.0-beta2 first")
-     any(e -> !isnothing(e.path), values(m)) && error("Replace path dependencies with pinned package trees")
-     Pkg.instantiate(; platform=Base.BinaryPlatforms.Platform("wasm64", "wasi"),
-                     allow_build=false, allow_autoprecomp=false, update_registry=false)`],
-    { env: { ...process.env, JULIA_DEPOT_PATH: depot + ':', JULIA_LOAD_PATH: '@:@stdlib' } });
-  check(read(join(input, 'Manifest.toml')) === manifest, 'Instantiation changed the lockfile. Resolve the project first.');
+  run(julia, ['--startup-file=no', '--project=' + dir, ...args],
+    { env: { ...process.env, JULIA_DEPOT_PATH: depot + ':', JULIA_LOAD_PATH: '@:@stdlib', JULIA_PKG_PRECOMPILE_AUTO: '0' } });
+}
+
+function resolveProject() {
+  check(positionals.length === 1 && existsSync(join(project, 'Project.toml')), 'Expected a directory containing Project.toml');
+  check(!readdirSync(project).some(f => /^(Julia)?Manifest(-v.*)?\.toml$|^JuliaProject\.toml$/.test(f)),
+    'Resolve needs a fresh directory with Project.toml and no lockfile. Keep the original Manifest.toml for comparison.');
+  runPkg(project, '-e', `using Pkg
+    Pkg.Registry.download_default_registries(stderr)
+    Pkg.resolve(; skip_writing_project=true)`);
+}
+
+function packages() {
+  const tmp = mkdtempSync(join(work, 'instantiate-'));
+  try {
+    copyProject(tmp);
+    runPkg(tmp, join(import.meta.dirname, 'instantiate.jl'));
+    for (const file of projectFiles)
+      check(hash(join(tmp, file)) === hash(join(project, file)), 'Instantiation changed ' + file + '. Resolve the project first.');
+    lockInputs();
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
 function image() {
@@ -319,12 +332,15 @@ function upload() {
 
 const patches = opt.patches ? readdirSync(opt.patches).filter(f => f.endsWith('.patch')).sort()
   .map(f => resolve(opt.patches, f)) : [];
+const projectFiles = ['Project.toml', 'Manifest.toml'];
+if (existsSync(join(project, 'LocalPreferences.toml'))) projectFiles.push('LocalPreferences.toml');
+function copyProject(dest) {
+  for (const file of projectFiles) writeOnce(join(dest, file), read(join(project, file)));
+}
 function lockInputs() {
   mkdir(input);
-  const files = ['Project.toml', 'Manifest.toml'];
-  if (existsSync(join(project, 'LocalPreferences.toml'))) files.push('LocalPreferences.toml');
-  for (const file of files) writeOnce(join(input, file), read(join(project, file)));
-  const hashes = { files: files.map(f => hash(join(input, f))), patches: patches.map(hash),
+  copyProject(input);
+  const hashes = { files: projectFiles.map(f => hash(join(input, f))), patches: patches.map(hash),
     precompile: opt.precompile && hash(opt.precompile), workload: opt.workload && hash(opt.workload),
     notices: opt.notices && hash(opt.notices) };
   writeOnce(join(work, 'inputs.json'), JSON.stringify({ revision, name, version, hashes, base: resolve(opt.runtime ?? apps),
@@ -338,6 +354,10 @@ function main() {
   check(!opt.apply || !opt['dry-run'], 'Choose --apply or --dry-run');
   check(!opt.runtime || (!opt.workload && !opt.precompile && !opt.apps), 'A runtime loads source packages. Use --apps for precompile hints.');
   check(!opt.patches || patches.length, 'Expected *.patch in the patches directory');
+  if (opt.only === 'resolve') {
+    mkdir(work);
+    return resolveProject();
+  }
   const first = opt.only ?? opt.from ?? 'clone';
   check(Object.hasOwn(steps, first), 'Unknown step: ' + first);
   const names = Object.keys(steps);
@@ -345,7 +365,7 @@ function main() {
   mkdir(work);
   if (selected.some(k => ['packages','image','pack','build','mirror'].includes(k))) {
     check(positionals.length === 1, 'Expected one project directory containing Project.toml and Manifest.toml');
-    lockInputs();
+    if (!selected.includes('packages')) lockInputs();
   }
   if (!opt.only && first !== 'upload' && !opt.approved && !opt.apply && !opt['dry-run']) selected.pop();
   for (const step of selected) {

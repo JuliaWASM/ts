@@ -81,10 +81,6 @@
       "key": "NOTICES"
     }
   },
-  "sourceModeNative": {
-    "url": "https://github.com/JuliaLang/julia.git",
-    "commit": "1eaa2a1bb5a304a54f0d28704fe9af6eadc8cbf9"
-  },
   "hostTools": [
     {
       "arch": "aarch64",
