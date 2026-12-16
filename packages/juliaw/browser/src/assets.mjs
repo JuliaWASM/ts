@@ -24,6 +24,7 @@ export function checkKitResponse(response, url) {
   if (code === 'integrity') throw new JuliaError(code, 'The mirror returned bytes with the wrong identity.', { stage: 'verify' });
   if (code === 'storage') throw new JuliaError(code, 'The verified asset is unavailable in offline storage.', { stage: 'store' });
   if (code === 'contract') throw new JuliaError(code, 'The mirror does not match the installed release.', { stage: 'verify' });
+  if (code === 'network') throw new JuliaError(code, 'The mirror did not serve the requested object.', { stage: 'fetch' });
   throw new Error(`HTTP ${response.status}`);
 }
 
