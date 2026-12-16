@@ -51,4 +51,4 @@ Open the printed `plain/`, `mirror/`, `offline/` or `command/` route. To run `re
 
 The two workspaces release together as `@julialang/juliaw` and `@julialang/repl`. For local integration use the workspaces or install both generated tarballs. The [package guide](docs/README.md#packages-and-releases) describes what each tarball contains.
 
-The JavaScript packages are MIT licensed. Preserve the [host licence](packages/juliaw/browser/host/LICENSE.md) and each distribution's third-party notices when mirroring. Julia packages, fonts, terminal assets and notebooks retain their own licences.
+The JavaScript packages and public distributions are MIT licensed. Preserve the [host licence](packages/juliaw/browser/host/LICENSE.md) and each distribution's third-party notices when mirroring. Julia packages, fonts, terminal assets and notebooks retain their own licences.
