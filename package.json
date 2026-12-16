@@ -1,0 +1,24 @@
+{
+  "name": "juliawasm-ts",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/juliaw",
+    "packages/repl"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test tools/tests/unit.test.mjs",
+    "test:types": "tsc -p tools/tests/tsconfig.json",
+    "test:pack": "node tools/tests/pack.mjs",
+    "check:host": "node tools/host-sync.mjs",
+    "check:distributions": "node tools/check-distributions.mjs",
+    "test:browser": "node tools/tests/browser.mjs",
+    "example": "node tools/serve.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

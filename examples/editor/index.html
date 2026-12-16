@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Julia editor</title>
+<link rel="stylesheet" href="./xterm.css">
+<h1>Julia editor</h1>
+<p id="status" role="status">Starting Julia…</p>
+<label for="code">Julia code</label>
+<textarea id="code" rows="3" cols="40">sum(1:10)</textarea>
+<button id="run" type="button" disabled>Run selection or line</button>
+<div id="terminal"></div>
+<script src="./xterm.js"></script>
+<script type="importmap">
+{"imports":{"@julialang/juliaw":"./src/index.mjs","@julialang/repl":"./repl.mjs"}}
+</script>
+<script type="module" src="./juliaw.js" data-start="prepare"></script>
+<script type="module" src="./demo.mjs"></script>
+</html>

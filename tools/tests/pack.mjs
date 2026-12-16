@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { kitFiles } from '../../packages/juliaw/browser/src/kit-files.mjs';
+
+const exec = promisify(execFile);
+const temp = await mkdtemp(join(tmpdir(), 'juliaw-pack-'));
+try {
+  const { stdout } = await exec('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', temp,
+    '--workspace', '@julialang/juliaw', '--workspace', '@julialang/repl']);
+  const builds = JSON.parse(stdout);
+  assert.deepEqual(builds.map(({ name }) => name), ['@julialang/juliaw', '@julialang/repl']);
+  const common = ['LICENSE.md', 'README.md', 'package.json'];
+  const expected = [
+    [...common, 'NOTICE.md', 'PROTOCOL.md', 'bin/julia-distribution.mjs',
+      ...kitFiles.map((file) => 'browser/' + file),
+      ...['HOST.json', 'LICENSE.md', 'wasm-host.json'].map((file) => 'browser/host/' + file),
+      ...['index.d.ts', 'descriptor.d.ts', 'osc.d.ts', 'script.d.ts', 'script.mjs'].map((file) => 'browser/src/' + file),
+      'schema/distribution.schema.json', 'schema/distribution-source.schema.json'],
+    [...common, 'src/index.mjs', 'src/index.d.ts'],
+  ];
+  for (const [i, info] of builds.entries()) {
+    assert.equal(info.version, '0.1.0');
+    assert.deepEqual(info.files.map(({ path }) => path).sort(), expected[i].sort());
+    assert(info.files.every(({ size }) => size < 1_000_000));
+    const { stdout: manifest } = await exec('tar', ['-Oxf', join(temp, info.filename), 'package/package.json']);
+    const pkg = JSON.parse(manifest);
+    assert.equal(pkg.name, info.name);
+    assert.equal(pkg.license, 'MIT');
+    assert.equal(pkg.private, undefined);
+    assert.equal(pkg.scripts?.postinstall, undefined);
+    if (i === 1) assert.equal(pkg.peerDependencies['@julialang/juliaw'], builds[0].version);
+    console.log(`${info.name} ${info.version}: ${info.files.length} files, ${(await readFile(join(temp, info.filename))).length} archive bytes`);
+  }
+  await exec('python3', ['tools/privacy-check.py', '--archives-only', ...builds.map((build) => join(temp, build.filename))])
+    .then(({ stdout }) => process.stdout.write(stdout));
+} finally { await rm(temp, { recursive: true, force: true }); }

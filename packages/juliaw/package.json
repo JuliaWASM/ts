@@ -1,0 +1,26 @@
+{
+  "name": "@julialang/juliaw",
+  "version": "0.1.0",
+  "description": "Run a pinned Julia WebAssembly distribution in a browser worker.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JuliaWASM/ts.git",
+    "directory": "packages/juliaw"
+  },
+  "exports": {
+    ".": { "types": "./browser/src/index.d.ts", "default": "./browser/src/index.mjs" },
+    "./worker": "./browser/src/worker.mjs",
+    "./descriptor": { "types": "./browser/src/descriptor.d.ts", "default": "./browser/src/descriptor.mjs" },
+    "./osc": { "types": "./browser/src/osc.d.ts", "default": "./browser/src/osc.mjs" },
+    "./script": { "types": "./browser/src/script.d.ts", "default": "./browser/src/script.mjs" },
+    "./service-worker": "./browser/juliaw-sw.js",
+    "./package.json": "./package.json"
+  },
+  "types": "./browser/src/index.d.ts",
+  "bin": { "julia-distribution": "./bin/julia-distribution.mjs" },
+  "files": ["browser/", "bin/", "schema/", "README.md", "PROTOCOL.md", "LICENSE.md", "NOTICE.md"],
+  "engines": { "node": ">=24" },
+  "sideEffects": ["./browser/juliaw.js", "./browser/juliaw-sw.js", "./browser/src/worker.mjs"]
+}

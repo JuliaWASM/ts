@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Julia terminal</title>
+<link rel="stylesheet" href="./xterm.css">
+<h1>Julia terminal</h1>
+<p id="status" role="status">Starting Julia…</p>
+<div id="terminal"></div>
+<script src="./xterm.js"></script>
+<script type="importmap">
+{"imports":{"@julialang/juliaw":"./src/index.mjs","@julialang/repl":"./repl.mjs"}}
+</script>
+<script type="module" src="./juliaw.js" data-start="prepare"></script>
+<script type="module" src="./demo.mjs"></script>
+</html>

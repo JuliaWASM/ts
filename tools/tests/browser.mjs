@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { parseArgs, promisify } from 'node:util';
+import { execFile } from 'node:child_process';
+import { planRelease } from '../edge/plan.mjs';
+import { serveExamples, serveMirror } from '../serve.mjs';
+import { launch } from './driver.mjs';
+
+const { values } = parseArgs({ options: {
+  stage: { type: 'string' }, xterm: { type: 'string' },
+  chromium: { type: 'string' }, firefox: { type: 'string' },
+} });
+if (!values.stage || !values.xterm || (!values.chromium && !values.firefox)) {
+  throw Error('Provide --stage DIR --xterm DIR and at least one of --chromium EXE or --firefox EXE.');
+}
+const exec = promisify(execFile);
+const plan = await planRelease({ stage: values.stage, approved: 'distributions/release-candidates.json',
+  bucket: 'example-mirror', base: 'http://127.0.0.1/' });
+
+async function poll(browser, inspect, input, timeout = 100000) {
+  const until = Date.now() + timeout;
+  let read;
+  do {
+    read = await browser.eval(inspect, input);
+    if (read.pass) return read;
+    if (read.error) throw Error(read.error);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  } while (Date.now() < until);
+  throw Error('Browser check timed out: ' + JSON.stringify(read));
+}
+
+function visible(mode) {
+  const status = document.querySelector('#status')?.textContent;
+  const error = status && !['Julia is ready', 'Starting Julia…', 'Julia exited successfully'].includes(status) ? status : null;
+  const result = document.querySelector('#result')?.textContent
+    .replace(/\x1b\][^\x07]*(?:\x07)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  const isolated = self.crossOriginIsolated;
+  const timeMs = Math.round(performance.getEntriesByName('julia-first-prompt').at(-1)?.startTime ?? performance.now());
+  if (mode === 'command') return { pass: status === 'Julia exited successfully' && result === '42\n', status, result, error };
+  if (mode === 'repl') return { pass: status === 'Julia is ready' && !!document.querySelector('.xterm'), status, error, timeMs };
+  return { pass: status === 'Julia is ready' && result === '2\n', status, result, isolated, timeMs, error };
+}
+
+async function send(browser, line) {
+  await browser.eval(async (line) => {
+    const repl = window.exampleRepl;
+    const decoder = new TextDecoder();
+    const response = { output: '', pass: false };
+    window.commandResult = response;
+    const receive = repl.on('output', ({ bytes }) => { response.output += decoder.decode(bytes, { stream: true }); });
+    let running = false;
+    const run = repl.on('running', () => { running = true; });
+    const prompt = repl.on('prompt', () => {
+      if (running) { run(); receive(); prompt(); response.pass = true; }
+    });
+    await repl.stdin.write('\x1b[200~' + line + '\x1b[201~\r');
+    return true;
+  }, line);
+  return (await poll(browser, () => window.commandResult)).output;
+}
+
+function expectOutput(output, pattern) {
+  assert.match(output.replace(/\x1b\][^\x07]*(?:\x07)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, ''), pattern);
+}
+
+async function run(engine) {
+  console.log(engine, (await exec(values[engine], ['--version'])).stdout.trim());
+  const scratch = await mkdtemp(join(tmpdir(), 'juliaw-browser-'));
+  let browser, app, mirror, stopped = false;
+  try {
+    mirror = await serveMirror(plan);
+    app = await serveExamples(mirror.url, { xterm: values.xterm });
+    const profile = join(scratch, 'profile');
+    await mkdir(profile);
+    browser = await launch(engine, values[engine], profile);
+
+    await browser.visit(app.url + 'plain/');
+    const cold = await poll(browser, visible, 'plain');
+    assert.equal(cold.isolated, false);
+    const coldGets = mirror.requests.filter(({ method }) => method === 'GET');
+    assert(coldGets.length >= 30 && coldGets.every(({ origin }) => origin === new URL(app.url).origin));
+    console.log(engine, 'one-tag first prompt and 1+1', cold.timeMs, 'ms;', coldGets.length, 'anonymous cross-origin GETs');
+
+    await browser.visit(app.url + 'repl/');
+    await poll(browser, visible, 'repl');
+    await browser.eval(() => document.querySelector('.xterm-helper-textarea').focus());
+    expectOutput(await send(browser, '1+1'), /\n2\r?\n/);
+    const inputs = [
+      ['using Revise', null],
+      ['file = joinpath(homedir(), "demo.jl"); write(file, "twice(x) = 2x\\n"); includet(file)', null],
+      ['println(twice(21))', /\n42\r?\n/],
+      ['write(file, "twice(x) = 3x\\n"); Revise.revise()', null],
+      ['println(twice(21))', /\n63\r?\n/],
+    ];
+    for (const [line, expected] of inputs) {
+      const output = await send(browser, line);
+      assert.doesNotMatch(output, /ERROR:/);
+      if (expected) expectOutput(output, expected);
+    }
+    console.log(engine, 'terminal attached; 1+1 and Revise 42 → 63 at the next prompt');
+
+    await browser.visit(app.url + 'editor/');
+    await poll(browser, visible, 'repl');
+    await browser.eval(() => {
+      const terminal = window.exampleRepl;
+      const decoder = new TextDecoder();
+      window.editorOutput = '';
+      terminal.on('output', ({ bytes }) => { window.editorOutput += decoder.decode(bytes, { stream: true }); });
+      const code = document.querySelector('#code');
+      code.select();
+      document.querySelector('#run').click();
+    });
+    await poll(browser, () => {
+      const output = window.editorOutput.replace(/\x1b\][^\x07]*(?:\x07)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+      return { pass: /\n55\r?\n/.test(output), output };
+    });
+    console.log(engine, 'editor selection returned 55');
+
+    await browser.visit(app.url + 'command/');
+    await poll(browser, visible, 'command');
+    console.log(engine, 'command output 42 and exit 0');
+
+    const descriptor = plan.descriptors[0];
+    async function dropDescriptor() {
+      await browser.eval(async (sha) => {
+        const cache = await caches.open('juliaw:sha256:v1');
+        for (const request of await cache.keys()) if (request.url.endsWith('/' + sha)) await cache.delete(request);
+      }, descriptor.sha256);
+    }
+    await dropDescriptor();
+    await browser.visit(app.url + 'mirror/');
+    await poll(browser, visible, 'plain');
+    assert(mirror.requests.some(({ key, prefix }) => key === descriptor.key && prefix === 'replica/'));
+    console.log(engine, 'mirror override used the replica for the same pinned descriptor');
+
+    const packaging = plan.objects.find((row) => row.type === 'application/json' && row.file.endsWith('/packaging.json'));
+    await browser.eval(async (sha) => {
+      const cache = await caches.open('juliaw:sha256:v1');
+      for (const request of await cache.keys()) {
+        if (request.url.endsWith('/' + sha)) await cache.put(request, new Response('corrupt'));
+      }
+    }, packaging.sha256);
+    mirror.corrupt.add(packaging.key);
+    await browser.reload();
+    const rejected = await poll(browser, async () => {
+      if (!window.juliaw) return { pass: false };
+      return window.juliaw.then(() => ({ error: 'Corrupt mirror bytes were accepted.' }),
+        (error) => ({ pass: true, code: error.code, stage: error.stage }));
+    });
+    assert.equal(rejected.code, 'integrity');
+    assert.equal(rejected.stage, 'verify');
+    assert.equal(await browser.eval(async (sha) => !(await (await caches.open('juliaw:sha256:v1')).keys())
+      .some((request) => request.url.endsWith('/' + sha)), packaging.sha256), true);
+    mirror.corrupt.delete(packaging.key);
+    await browser.reload();
+    await poll(browser, visible, 'plain');
+    console.log(engine, 'same-size corrupt mirror object rejected; poisoned cache evicted and repaired');
+
+    await browser.visit(app.url + 'offline/');
+    await poll(browser, visible, 'plain');
+    await browser.eval(async () => {
+      const url = new URL('demo.mjs', location.href);
+      for (const name of await caches.keys()) if (name.startsWith('juliaw:shell:' + location.href)) {
+        await (await caches.open(name)).delete(url);
+      }
+      document.querySelector('#save').click();
+    });
+    await poll(browser, () => {
+      const note = document.querySelector('#offline').textContent;
+      return { pass: note.startsWith('Julia is ready offline'), error: note && !note.startsWith('Julia is ready offline') ? note : null };
+    });
+    const before = mirror.requests.length;
+    const file = plan.objects.find(({ type }) => type === 'application/wasm');
+    const rangeOf = file.file.split('/').slice(-2).join('/');
+    const closed = [app.url, mirror.url];
+    await Promise.all([app.close(), mirror.close()]);
+    stopped = true;
+    for (const url of closed) await assert.rejects(fetch(url));
+    await browser.reload();
+    const offline = await poll(browser, visible, 'plain');
+    const offlineCheck = await browser.eval(async (path) => {
+      const { prepareDistribution } = await import('./src/index.mjs');
+      const assets = await prepareDistribution({ assets: 'cache-only' });
+      const info = await assets.offlineStatus();
+      const requestURL = new URL(path, assets.options.mirror);
+      const start = await fetch(requestURL, { headers: { Range: 'bytes=0-3' } });
+      const suffix = await fetch(requestURL, { headers: { Range: 'bytes=-3' } });
+      const beyond = await fetch(requestURL, { headers: { Range: 'bytes=9007199254740991-' } });
+      const bytes = Array.from(new Uint8Array(await start.arrayBuffer()));
+      const result = { info, range: start.status, bytes, suffix: suffix.status,
+        suffixLength: (await suffix.arrayBuffer()).byteLength, beyond: beyond.status };
+      await assets.release();
+      return result;
+    }, rangeOf);
+    assert.deepEqual(offlineCheck, { info: { complete: true, bytes: 722045552, missing: [] },
+      range: 206, bytes: [0, 97, 115, 109], suffix: 206, suffixLength: 3, beyond: 416 });
+    assert.equal(mirror.requests.length, before);
+    console.log(engine, 'offline reload and 1+1', offline.timeMs, 'ms; complete', offlineCheck.info.bytes, 'bytes; ranges 206/206/416');
+  } finally {
+    await browser?.close();
+    if (!stopped) await Promise.all([app?.close(), mirror?.close()]);
+    await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+for (const engine of ['chromium', 'firefox']) if (values[engine]) await run(engine);

@@ -1,0 +1,40 @@
+{
+  "origin": "https://github.com/pankgeorg/julia-wasi-host.git",
+  "commit": "96ed33484389f603e2a3dc02f9bd06860627a6d0",
+  "hostContract": 1,
+  "juliaContract": {
+    "commit": "9eceee8f8fdeb61f3dc6cb905e7703e265bc8022",
+    "path": "cli/wasm-host.json",
+    "sha256": "e9af783f2ccb2f0b7e228c617ed7c1afe8c6d492c3316e8963b195d86adb7b32"
+  },
+  "files": {
+    "LICENSE.md": "e67ba4d90ec20e68ea5d6611369d0611013176fd50ae71f913e00d3f2b22531b",
+    "abi.mjs": "fcba53931bcd3091acf3308eec27a27aebf7fa0dedfb972ae7e03ed32834e767",
+    "code-install.mjs": "02961317dc0b0a6f1d9df04fa0b3ddbb2df867d5330cabbc9f8213f4bb5c4d66",
+    "engine-stack.mjs": "f490265ec51fe3e2dbb79b9f883c141e2aa3caefe0bc8f987f69d669804e8cc8",
+    "http.mjs": "1e61f0bfccf7b0889818147757a6146f8552d9acd4385f51c6e0537413e26dc1",
+    "idbfs.mjs": "871e60f8782d68a87afa6818786c101e9eba201416af02d0025d3e0014c270ec",
+    "image-data-web.mjs": "aea19f50db5ffe4f32a993b79259c6b40cbf5c6176bf16e17463954f5c98dda1",
+    "image-data.mjs": "25d26836b32fd67c98f7b127c145d9fbfa7d510ef6a309169cf5cf5da90f9736",
+    "instance.mjs": "152b2d9291553c69bf90b7d5ae2b3313d919d0b29a1701e0f1f406f4ca83a473",
+    "julia.mjs": "5dcfc57379c4621364218bf613379e6d07be38cb0e479a941d87b55228493a1e",
+    "kernel.mjs": "43eef0ca51d8b61f454da8b72a3c98de4ae9395c5990f7077113dbcd3ef9925a",
+    "loopback.mjs": "436a4b7a1d8aa38cb67598fef277cfb66d201f1ff792ab66d781cfa738b0874b",
+    "memfs.mjs": "066ffcd0826545edfeea022d199aede7a00ec747dbbdb50f6fd4c5b6e6f137c6",
+    "pkgimage-chunk.mjs": "850b5bb3cc231fb5d0ae4d75ab70b62209b6b6ea4fd6db6ba42cc1672585e50d",
+    "pkgimage-fetch-web.mjs": "ca622de620d7de9085a10b23eebc159580723db46389005908bfc636a90c8f11",
+    "pkgimage-fetch.mjs": "cabd61d1c4671e68ad64eeb56a1d9b28a0750efc3f2834bb36e18812ebda773f",
+    "pkgimage-format.mjs": "ba44c286b66856960ed25dea7620d0e772371529e3eb3ad869251c3b3742c35d",
+    "pkgimage-graph.mjs": "8bf8865790e2dcc422ce87e830a456204d363e656ec2048778cb7d1e7e34758b",
+    "pkgimage-index.mjs": "6a3a5f5b6b281da605c3940bed0ab9174241a951accaed3538009acb470b4b4c",
+    "pkgimage-load.mjs": "ab87b9ae23fe5c9f7ce21a5742599a005b10d6b56e9ecbcf4e90a79e6c5cd30e",
+    "pkgimage-registry.mjs": "b818b5b81a68a8b7e75c0050604691522ec2c198c28ec4a2a9eb9f1e5ad74772",
+    "pkgimage-web-cache.mjs": "1d0734d7bfd8cf97a76a41cad67207be984ade6a68b012ec829d03e0d7dddf19",
+    "pkgimage-web.mjs": "d8a9a6398024c4385d1b869fe08a417f64354ce4b76ea5041cdf923edbe72c79",
+    "pkgimage-wire.mjs": "a89f73786bcc3befca7674b621c5ab988ba896badba897ddb1f0d0458575d999",
+    "uv.mjs": "b08905651bfe71da34fe70a468dda916901b657aea54dbba02094b7456728334",
+    "wasi.mjs": "c55bbe15da00325367df1fd739befd6ceeeab566f8231a871367f03ac2402fa8",
+    "web-run.mjs": "01544ea76dde9b26bf13e091e2102f53d14a065661c82fa6f048c811f0d0da8e",
+    "web.mjs": "24c08dd2eff81356b84da9873aa976cd2621302dbe302de95be24e4d3d087b30"
+  }
+}

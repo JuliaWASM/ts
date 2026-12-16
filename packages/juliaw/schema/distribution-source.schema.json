@@ -1,0 +1,306 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "julia-distribution-source/1",
+ "title": "Julia distribution source definition",
+ "type": "object",
+ "required": [
+  "schema",
+  "name",
+  "version",
+  "julia",
+  "launch"
+ ],
+ "properties": {
+  "schema": {
+   "const": "julia-distribution-source/1"
+  },
+  "name": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+  },
+  "version": {
+   "type": "string"
+  },
+  "title": {
+   "type": "string"
+  },
+  "description": {
+   "type": "string"
+  },
+  "image": {
+   "type": "object",
+   "properties": {
+    "dir": {
+     "type": "string",
+     "description": "Image directory relative to this file (overridden by --image)."
+    },
+    "packaging": {
+     "type": "string",
+     "default": "packaging.json"
+    }
+   }
+  },
+  "julia": {
+   "type": "object",
+   "required": [
+    "version"
+   ],
+   "properties": {
+    "version": {
+     "type": "string"
+    },
+    "versionFile": {
+     "type": "string",
+     "pattern": "^/",
+     "default": "/julia/share/julia/base/version_git.jl"
+    }
+   }
+  },
+  "requires": {
+   "type": "array",
+   "items": {
+    "enum": [
+     "jspi",
+     "memory64",
+     "table64",
+     "exnref",
+     "legacyExceptions",
+     "simd128",
+     "bulkMemory",
+     "referenceTypes",
+     "tailCall",
+     "worker",
+     "moduleWorker",
+     "crypto",
+     "wasmCompile",
+     "cacheStorage",
+     "indexedDB",
+     "sharedMemory",
+     "isolation"
+    ]
+   },
+   "description": "Engine features beyond those the tool infers (memory64, table64) and the host's own (jspi, worker, crypto, wasmCompile)."
+  },
+  "launch": {
+   "type": "object",
+   "required": [
+    "args"
+   ],
+   "properties": {
+    "args": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "argv, starting with argv[0] (a guest path)."
+    },
+    "env": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     },
+     "propertyNames": {
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+     },
+     "description": "Environment for every session."
+    },
+    "network": {
+     "type": "object",
+     "properties": {
+      "offline": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+       },
+       "description": "Added when the session is offline (the default)."
+      },
+      "packages": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+       },
+       "description": "Added when the session has a package proxy; {proxyURL} is replaced by it."
+      }
+     },
+     "additionalProperties": false
+    },
+    "dirs": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^/"
+     }
+    },
+    "files": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "path": {
+        "type": "string",
+        "pattern": "^/"
+       },
+       "text": {
+        "type": "string",
+        "description": "Inline content (small, non-identifying text only)."
+       },
+       "empty": {
+        "const": true,
+        "description": "An empty file."
+       },
+       "file": {
+        "type": "string",
+        "description": "A distribution file with role startup, by relative path."
+       },
+       "from": {
+        "type": "string",
+        "description": "Source of `file`, relative to the source definition (default: the image directory)."
+       }
+      },
+      "oneOf": [
+       {
+        "required": [
+         "text"
+        ]
+       },
+       {
+        "required": [
+         "empty"
+        ]
+       },
+       {
+        "required": [
+         "file"
+        ]
+       }
+      ]
+     }
+    },
+    "bundles": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "file",
+       "at"
+      ],
+      "properties": {
+       "file": {
+        "type": "string",
+        "pattern": "^/",
+        "description": "A tar archive among the image's guest files."
+       },
+       "at": {
+        "type": "string",
+        "pattern": "^/"
+       }
+      }
+     },
+     "description": "Tar archives unpacked into the guest file system at boot."
+    },
+    "readOnly": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^/"
+     }
+    },
+    "home": {
+     "type": "object",
+     "required": [
+      "path"
+     ],
+     "properties": {
+      "path": {
+       "type": "string",
+       "pattern": "^/"
+      },
+      "temporary": {
+       "type": "string",
+       "pattern": "^/"
+      }
+     }
+    },
+    "terminal": {
+     "type": "boolean",
+     "description": "Runs on a terminal by default."
+    }
+   },
+   "additionalProperties": false
+  },
+  "environments": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "path"
+    ],
+    "properties": {
+     "path": {
+      "type": "string",
+      "pattern": "^/"
+     },
+     "role": {
+      "type": "string"
+     }
+    }
+   },
+   "description": "Package environments in the image whose Project.toml and Manifest.toml identities are recorded."
+  },
+  "features": {
+   "type": "object",
+   "properties": {
+    "richDisplay": {
+     "type": "object",
+     "required": [
+      "file",
+      "path",
+      "env"
+     ],
+     "properties": {
+      "file": {
+       "type": "string"
+      },
+      "path": {
+       "type": "string",
+       "pattern": "^/"
+      },
+      "env": {
+       "type": "string"
+      },
+      "protocol": {
+       "type": "string"
+      },
+      "from": {
+       "type": "string"
+      }
+     },
+     "description": "file: relative path in the image directory (or 'from', relative to this file)."
+    }
+   }
+  },
+  "notices": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "protocols": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "integer"
+   }
+  }
+ },
+ "additionalProperties": false
+}

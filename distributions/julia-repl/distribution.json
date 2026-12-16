@@ -1,0 +1,1525 @@
+{
+ "schema": "julia-distribution/1",
+ "name": "julia-repl",
+ "version": "2026.12.16-rc1",
+ "title": "Julia REPL",
+ "julia": {
+  "version": "1.14.0-beta2",
+  "commit": "9eceee8f8fdeb61f3dc6cb905e7703e265bc8022",
+  "branch": "repl-revise"
+ },
+ "target": "wasm64-wasip1",
+ "hostContract": 1,
+ "requires": [
+  "jspi",
+  "memory64",
+  "table64",
+  "exnref",
+  "simd128",
+  "bulkMemory",
+  "referenceTypes",
+  "tailCall",
+  "worker",
+  "crypto",
+  "wasmCompile"
+ ],
+ "memory": {
+  "initialPages": 7735,
+  "maximumPages": 262144
+ },
+ "imports": {
+  "count": 49,
+  "modules": [
+   "julia_host",
+   "wasi_snapshot_preview1"
+  ],
+  "sha256": "d6d24d6f8964875335f2dc15aa6e2b1ddd9f193828f1b059537c23dd7a8427be"
+ },
+ "image": {
+  "format": "split-packaged/1",
+  "packaging": "packaging.json",
+  "manifest": "img/julia.wasm.data.json",
+  "module": "img/julia.wasm",
+  "code": {
+   "size": 203017547,
+   "sha256": "241ea9c1694381afdc6cccdd87de06be6dbe23951ba13bc636489d8d4c83a50c"
+  }
+ },
+ "launch": {
+  "args": [
+   "/julia/bin/julia",
+   "--color=yes",
+   "--compiled-modules=existing"
+  ],
+  "env": {
+   "HOME": "/home/web",
+   "PWD": "/home/web",
+   "TMPDIR": "/tmp",
+   "JULIA_PKG_PRECOMPILE_AUTO": "0",
+   "JULIA_PKG_TELEMETRY": "false",
+   "DO_NOT_TRACK": "1",
+   "TERM": "xterm-256color",
+   "JULIA_DEPOT_PATH": "/home/web/.julia:/depot:/julia/share/julia",
+   "JULIA_PROJECT": "@v#.#",
+   "JULIA_LOAD_PATH": "/opt/plots/environments/plots:@:@v#.#:/depot/environments/image:@stdlib"
+  },
+  "network": {
+   "offline": {
+    "JULIA_PKG_OFFLINE": "true",
+    "JULIA_PKG_SERVER": "http://127.0.0.1:9",
+    "http_proxy": "http://127.0.0.1:9",
+    "HTTP_PROXY": "http://127.0.0.1:9",
+    "https_proxy": "http://127.0.0.1:9",
+    "HTTPS_PROXY": "http://127.0.0.1:9",
+    "all_proxy": "http://127.0.0.1:9",
+    "ALL_PROXY": "http://127.0.0.1:9",
+    "no_proxy": "127.0.0.1,localhost",
+    "NO_PROXY": "127.0.0.1,localhost"
+   },
+   "packages": {
+    "JULIA_PKG_OFFLINE": "false",
+    "JULIA_PKG_SERVER": "{proxyURL}"
+   }
+  },
+  "dirs": [
+   "/tmp"
+  ],
+  "files": [
+   {
+    "path": "/julia/bin/julia",
+    "text": "#!/bin/sh\n"
+   }
+  ],
+  "home": {
+   "path": "/home/web",
+   "temporary": "/tmp"
+  },
+  "terminal": true
+ },
+ "environments": [
+  {
+   "path": "/depot/environments/image",
+   "role": "load-path",
+   "project": {
+    "size": 122,
+    "sha256": "531d7b50115c0fa9e5fc6a1ff3f1f0697d0b66a5df7910c7a9e121df1fc361d5"
+   },
+   "manifest": {
+    "size": 7387,
+    "sha256": "45148cb0078d90a1ed3bbb29e2af3f15f41d761cc01495e6280ffa554e5fe719",
+    "format": "2.2"
+   },
+   "julia": "1.14.0-beta2",
+   "packages": [
+    {
+     "name": "Artifacts",
+     "uuid": "56f22d72-fd6d-98f1-02f0-08ddc0907c33",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Base64",
+     "uuid": "2a0f44e3-6c83-55bd-87e4-b1978d98bd5f",
+     "version": "1.11.0"
+    },
+    {
+     "name": "CRC32c",
+     "uuid": "8bf52ea8-c179-5cab-976a-9e18b702a9bc",
+     "version": "1.11.0"
+    },
+    {
+     "name": "CodeTracking",
+     "tree": "cfb7a2e89e245a9d5016b70323db412b3a7438d5",
+     "uuid": "da1fd8a2-8d9e-5ec2-8556-3022fb5608a2",
+     "version": "3.0.2"
+    },
+    {
+     "name": "Compiler",
+     "tree": "382d79bfe72a406294faca39ef0c3cef6e6ce1f1",
+     "uuid": "807dbc54-b67e-4c79-8afb-eafe4df6f2e1",
+     "version": "0.1.1"
+    },
+    {
+     "name": "CompilerSupportLibraries_jll",
+     "uuid": "e66e0078-7015-5450-92f7-15fbd957f2ae",
+     "version": "1.5.8+0"
+    },
+    {
+     "name": "Dates",
+     "uuid": "ade2ca70-3891-5945-98fb-dc099432e06a",
+     "version": "1.11.0"
+    },
+    {
+     "name": "FileWatching",
+     "uuid": "7b1f6079-737a-58dc-b8bc-7a2ca5c1b5ee",
+     "version": "1.11.0"
+    },
+    {
+     "name": "InteractiveUtils",
+     "uuid": "b77e0a4c-d291-57a0-90e8-8db25a27a240",
+     "version": "1.11.0"
+    },
+    {
+     "name": "JuliaInterpreter",
+     "tree": "bd036e78799a88c34f47f4568cee8ac592ae15ea",
+     "uuid": "aa1ae85d-cabe-5617-a682-6adf51b2e16a",
+     "version": "0.12.4"
+    },
+    {
+     "name": "JuliaSyntaxHighlighting",
+     "uuid": "ac6e5ff7-fb65-4e79-a425-ec3bc9c03011",
+     "version": "1.13.0"
+    },
+    {
+     "name": "LibGit2",
+     "uuid": "76f85450-5226-5b5a-8eaa-529ad045b433",
+     "version": "1.11.0"
+    },
+    {
+     "name": "LibGit2_jll",
+     "uuid": "e37daf67-58a4-590a-8e99-b0245dd2ffc5",
+     "version": "1.9.7+0"
+    },
+    {
+     "name": "LibSSH2_jll",
+     "uuid": "29816b5a-b9ab-546f-933c-edad1886dfa8",
+     "version": "1.11.104+0"
+    },
+    {
+     "name": "Libdl",
+     "uuid": "8f399da3-3557-5675-b5ff-fb832c97cbdb",
+     "version": "1.11.0"
+    },
+    {
+     "name": "LoweredCodeUtils",
+     "tree": "cb50f244efb843c6a05f5ad11b450177cc1538e1",
+     "uuid": "6f1432cf-f94c-5a45-995e-cdbf5db27b0b",
+     "version": "3.10.3"
+    },
+    {
+     "name": "Markdown",
+     "uuid": "d6f4376e-aef5-505a-96c1-9c027394607a",
+     "version": "1.11.0"
+    },
+    {
+     "name": "NetworkOptions",
+     "uuid": "ca575930-c2e3-43a9-ace4-1e988b2c1908",
+     "version": "1.3.0"
+    },
+    {
+     "name": "OpenSSL_jll",
+     "uuid": "458c3c95-2e84-50aa-8efc-19380b2a3a95",
+     "version": "3.5.10+0"
+    },
+    {
+     "name": "OrderedCollections",
+     "tree": "b079a6affebde167dad8ffe0d670b53917fbcb68",
+     "uuid": "bac558e1-5e72-5ebc-8fee-abe8a469f55d",
+     "version": "2.0.3"
+    },
+    {
+     "name": "PCRE2_jll",
+     "uuid": "efcefdf7-47ab-520b-bdef-62a2eaa19f15",
+     "version": "10.49.1+0"
+    },
+    {
+     "name": "PrecompileTools",
+     "tree": "1e697ad6f68af89cd3651bbe9b4a7b5d800adf5a",
+     "uuid": "aea7be01-6a6a-4083-8856-8a6e6704d82a",
+     "version": "1.4.0"
+    },
+    {
+     "name": "Preferences",
+     "tree": "aef1987d90dcc2e2cbd919ad10b2d25bcce4f418",
+     "uuid": "21216c6a-2e73-6563-6e65-726566657250",
+     "version": "1.6.1"
+    },
+    {
+     "name": "Printf",
+     "uuid": "de0858da-6303-5e67-8744-51eddeeeb8d7",
+     "version": "1.11.0"
+    },
+    {
+     "name": "REPL",
+     "uuid": "3fa0cd96-eef1-5676-8a61-b3b8758bbffb",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Random",
+     "uuid": "9a3f8284-a2c9-5f02-9a11-845980a1fd5c",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Revise",
+     "tree": "da47b1bd8be0a3f80073d9b8bf0c614a3c474d58",
+     "uuid": "295af30f-e4ad-537b-8983-00126c2a3abe",
+     "version": "3.18.0"
+    },
+    {
+     "name": "SHA",
+     "uuid": "ea8e919c-243c-51af-8825-aaa63cd721ce",
+     "version": "1.13.0"
+    },
+    {
+     "name": "Serialization",
+     "uuid": "9e88b42a-f829-5b0c-bbe9-9e923198166b",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Sockets",
+     "uuid": "6462fe0b-24de-5631-8697-dd941f90decc",
+     "version": "1.11.0"
+    },
+    {
+     "name": "StyledStrings",
+     "uuid": "f489334b-da3d-4c2e-b8f0-e476e12c162b",
+     "version": "1.13.0"
+    },
+    {
+     "name": "TOML",
+     "uuid": "fa267f1f-6049-4f14-aa54-33bafae1ed76",
+     "version": "1.0.3"
+    },
+    {
+     "name": "UUIDs",
+     "uuid": "cf7118a7-6976-5b1a-9a39-7adc72f591a4",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Unicode",
+     "uuid": "4ec0a83e-493e-50e2-b9ac-8f72acf5a8f5",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Zlib_jll",
+     "uuid": "83775a58-1f1d-513f-b197-d71354ab007a",
+     "version": "1.3.2+0"
+    }
+   ]
+  },
+  {
+   "path": "/opt/plots/environments/plots",
+   "role": "load-path",
+   "project": {
+    "size": 54,
+    "sha256": "e2c3d5b3d4aa50e76d157bb8806ee9c7ad385f72222638d241472ae5b6c97fe4"
+   },
+   "manifest": {
+    "size": 34101,
+    "sha256": "04cad7a00386157bc09a925d6dd3c29b5317a247d88285ddb230c1febc47317d",
+    "format": "2.0"
+   },
+   "julia": "1.14.0",
+   "packages": [
+    {
+     "name": "AliasTables",
+     "path": "../../packages/AliasTables/N6kwW",
+     "uuid": "66dad0bd-aa9a-41b7-9441-69ab47430ed8",
+     "version": "1.1.3"
+    },
+    {
+     "name": "ArgTools",
+     "uuid": "0dad84c5-d112-42e6-8d28-ef12dabb789f",
+     "version": "1.2.0"
+    },
+    {
+     "name": "Artifacts",
+     "uuid": "56f22d72-fd6d-98f1-02f0-08ddc0907c33",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Base64",
+     "uuid": "2a0f44e3-6c83-55bd-87e4-b1978d98bd5f",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Bzip2_jll",
+     "path": "../../packages/Bzip2_jll/eIOLw",
+     "uuid": "6e34b625-4abd-537c-b88f-471c36dfa7a0",
+     "version": "1.0.9+0"
+    },
+    {
+     "name": "Cairo_jll",
+     "path": "../../packages/Cairo_jll/6RDOx",
+     "uuid": "83423d85-b0ee-5818-9007-b63ccbeb887a",
+     "version": "1.18.8+1"
+    },
+    {
+     "name": "ColorSchemes",
+     "path": "../../packages/ColorSchemes/MXbS2",
+     "uuid": "35d6a980-a343-548e-a6ea-1d62b119f2f4",
+     "version": "3.32.0"
+    },
+    {
+     "name": "ColorTypes",
+     "path": "../../packages/ColorTypes/vO5YW",
+     "uuid": "3da002f7-5984-5a60-b8a6-cbb66c0b333f",
+     "version": "0.12.5"
+    },
+    {
+     "name": "ColorVectorSpace",
+     "path": "../../packages/ColorVectorSpace/NkFfl",
+     "uuid": "c3611d14-8923-5661-9e6a-0046d554d3a4",
+     "version": "0.11.3"
+    },
+    {
+     "name": "Colors",
+     "path": "../../packages/Colors/T8lBV",
+     "uuid": "5ae59095-9a9b-59fe-a467-6f913c188581",
+     "version": "0.13.4"
+    },
+    {
+     "name": "CompilerSupportLibraries_jll",
+     "uuid": "e66e0078-7015-5450-92f7-15fbd957f2ae",
+     "version": "1.5.8+0"
+    },
+    {
+     "name": "Contour",
+     "path": "../../packages/Contour/vefVR",
+     "uuid": "d38c429a-6771-53c6-b99e-75d170b6e991",
+     "version": "0.6.3"
+    },
+    {
+     "name": "DataAPI",
+     "path": "../../packages/DataAPI/atdEM",
+     "uuid": "9a962f9c-6df0-11e9-0e5d-c546b8b5ee8a",
+     "version": "1.16.0"
+    },
+    {
+     "name": "DataStructures",
+     "path": "../../packages/DataStructures/Lg7Xm",
+     "uuid": "864edb3b-99cc-5e75-8d2d-829cb0a9cfe8",
+     "version": "0.19.7"
+    },
+    {
+     "name": "Dates",
+     "uuid": "ade2ca70-3891-5945-98fb-dc099432e06a",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Dbus_jll",
+     "path": "../../packages/Dbus_jll/vwYlz",
+     "uuid": "ee1fde0b-3d02-5ea6-8484-8dfef6360eab",
+     "version": "1.16.2+0"
+    },
+    {
+     "name": "DelimitedFiles",
+     "uuid": "8bb1440f-4735-579b-a4ab-409b98df4dab",
+     "version": "1.9.1"
+    },
+    {
+     "name": "DocStringExtensions",
+     "path": "../../packages/DocStringExtensions/zNis6",
+     "uuid": "ffbed154-4ef7-542d-bbb7-c09d3a79fcae",
+     "version": "0.9.5"
+    },
+    {
+     "name": "Downloads",
+     "uuid": "f43a241f-c20a-4ad4-852c-f6b1247861c6",
+     "version": "1.7.0"
+    },
+    {
+     "name": "EpollShim_jll",
+     "path": "../../packages/EpollShim_jll/MeNmS",
+     "uuid": "2702e6a9-849d-5ed8-8c21-79e8b8f9ee43",
+     "version": "0.0.20230411+1"
+    },
+    {
+     "name": "Expat_jll",
+     "path": "../../packages/Expat_jll/ScrIK",
+     "uuid": "2e619515-83b5-522b-bb60-26c02a35a201",
+     "version": "2.10.0+0"
+    },
+    {
+     "name": "FFMPEG",
+     "path": "../../packages/FFMPEG/NuwaM",
+     "uuid": "c87230d0-a227-11e9-1b43-d7ebe4e7570a",
+     "version": "0.4.6"
+    },
+    {
+     "name": "FFMPEG_jll",
+     "path": "../../packages/FFMPEG_jll/rNUkH",
+     "uuid": "b22a6f82-2f65-5046-a5b2-351ab43fb4e5",
+     "version": "9.0.2+0"
+    },
+    {
+     "name": "FileWatching",
+     "uuid": "7b1f6079-737a-58dc-b8bc-7a2ca5c1b5ee",
+     "version": "1.11.0"
+    },
+    {
+     "name": "FixedPointNumbers",
+     "path": "../../packages/FixedPointNumbers/1T7Qh",
+     "uuid": "53c48c17-4a7d-5ca2-90c5-79b7896eea93",
+     "version": "0.8.6"
+    },
+    {
+     "name": "Fontconfig_jll",
+     "path": "../../packages/Fontconfig_jll/1Bd8U",
+     "uuid": "a3f928ae-7b40-5064-980b-68af3947d34b",
+     "version": "2.18.4+0"
+    },
+    {
+     "name": "Format",
+     "path": "../../packages/Format/0LfJN",
+     "uuid": "1fa38f19-a742-5d3f-a2b9-30dd87b9d5f8",
+     "version": "1.3.7"
+    },
+    {
+     "name": "FreeType2_jll",
+     "path": "../../packages/FreeType2_jll/VL3EV",
+     "uuid": "d7e528f0-a631-5988-bf34-fe36492bcfd7",
+     "version": "2.15.0+0"
+    },
+    {
+     "name": "FriBidi_jll",
+     "path": "../../packages/FriBidi_jll/T4wLO",
+     "uuid": "559328eb-81f9-559d-9380-de523a88c83c",
+     "version": "1.0.19+0"
+    },
+    {
+     "name": "GLFW_jll",
+     "path": "../../packages/GLFW_jll/EvIAA",
+     "uuid": "0656b61e-2033-5cc2-a64a-77c0f6c09b89",
+     "version": "3.5.1+0"
+    },
+    {
+     "name": "GR",
+     "path": "../../packages/GR/f4wDQ",
+     "uuid": "28b8d3ca-fb5f-59d9-8090-bfdbd6d07a71",
+     "version": "0.73.27"
+    },
+    {
+     "name": "GR_jll",
+     "path": "../../packages/GR_jll/cG4so",
+     "uuid": "d2c73de3-f751-5644-a686-071e5b155ba9",
+     "version": "0.73.27+0"
+    },
+    {
+     "name": "GettextRuntime_jll",
+     "path": "../../packages/GettextRuntime_jll/oLbdj",
+     "uuid": "b0724c58-0f36-5564-988d-3bb0596ebc4a",
+     "version": "0.22.4+0"
+    },
+    {
+     "name": "Ghostscript_jll",
+     "path": "../../packages/Ghostscript_jll/x37hC",
+     "uuid": "61579ee1-b43e-5ca0-a5da-69d92c66a64b",
+     "version": "9.55.1+0"
+    },
+    {
+     "name": "Glib_jll",
+     "path": "../../packages/Glib_jll/wKONK",
+     "uuid": "7746bdde-850d-59dc-9ae8-88ece973131d",
+     "version": "2.90.1+0"
+    },
+    {
+     "name": "Graphite2_jll",
+     "path": "../../packages/Graphite2_jll/qMpcV",
+     "uuid": "3b182d85-2403-5c21-9c21-1e1f0cc25472",
+     "version": "1.3.16+0"
+    },
+    {
+     "name": "HarfBuzz_jll",
+     "path": "../../packages/HarfBuzz_jll/cnZzG",
+     "uuid": "2e76f6c2-a576-52d4-95c1-20adfe4de566",
+     "version": "100.15001.0+0"
+    },
+    {
+     "name": "InteractiveUtils",
+     "uuid": "b77e0a4c-d291-57a0-90e8-8db25a27a240",
+     "version": "1.11.0"
+    },
+    {
+     "name": "IrrationalConstants",
+     "path": "../../packages/IrrationalConstants/sUNmT",
+     "uuid": "92d709cd-6900-40b7-9082-c6be49f344b6",
+     "version": "0.2.7"
+    },
+    {
+     "name": "JLFzf",
+     "path": "../../packages/JLFzf/08DkB",
+     "uuid": "1019f520-868f-41f5-a6de-eb00f4b6a39c",
+     "version": "0.1.11"
+    },
+    {
+     "name": "JLLWrappers",
+     "path": "../../packages/JLLWrappers/Kp7TC",
+     "uuid": "692b3bcd-3c85-4b1f-b108-f13ce0eb3210",
+     "version": "1.8.0"
+    },
+    {
+     "name": "JSON",
+     "path": "../../packages/JSON/45LIG",
+     "uuid": "682c06a0-de6a-54ab-a142-c8b1cf79cde6",
+     "version": "1.13.4"
+    },
+    {
+     "name": "JpegTurbo_jll",
+     "path": "../../packages/JpegTurbo_jll/nqwPH",
+     "uuid": "aacddb02-875f-59d6-b918-886e6ef4fbf8",
+     "version": "3.2.1+0"
+    },
+    {
+     "name": "JuliaSyntaxHighlighting",
+     "uuid": "ac6e5ff7-fb65-4e79-a425-ec3bc9c03011",
+     "version": "1.13.0"
+    },
+    {
+     "name": "LAME_jll",
+     "path": "../../packages/LAME_jll/hLSZH",
+     "uuid": "c1c5ebd0-6772-5130-a774-d5fcae4a789d",
+     "version": "3.100.3+0"
+    },
+    {
+     "name": "LERC_jll",
+     "path": "../../packages/LERC_jll/aYCCJ",
+     "uuid": "88015f11-f218-50d7-93a8-a6af411a945d",
+     "version": "4.3.0+0"
+    },
+    {
+     "name": "LLVMOpenMP_jll",
+     "path": "../../packages/LLVMOpenMP_jll/bgCml",
+     "uuid": "1d63c593-3942-5779-bab2-d838dc0a180e",
+     "version": "23.1.1+0"
+    },
+    {
+     "name": "LaTeXStrings",
+     "path": "../../packages/LaTeXStrings/xwv3L",
+     "uuid": "b964fa9f-0449-5b57-a5c2-d3ea65f4040f",
+     "version": "1.4.1"
+    },
+    {
+     "name": "Latexify",
+     "path": "../../packages/Latexify/ZQKIY",
+     "uuid": "23fbe1c1-3f47-55db-b15f-69d7ec21a316",
+     "version": "0.16.12"
+    },
+    {
+     "name": "LazyJLLWrappers",
+     "path": "../../packages/LazyJLLWrappers/xL2tH",
+     "uuid": "21706172-204c-4d4f-5420-656854206f44",
+     "version": "1.2.7"
+    },
+    {
+     "name": "LibCURL",
+     "uuid": "b27032c2-a3e7-50c8-80cd-2d36dbcbfd21",
+     "version": "1.0.0"
+    },
+    {
+     "name": "LibCURL_jll",
+     "uuid": "deac9b47-8bc7-5906-a0fe-35ac56dc84c0",
+     "version": "8.24.0+0"
+    },
+    {
+     "name": "LibGit2",
+     "uuid": "76f85450-5226-5b5a-8eaa-529ad045b433",
+     "version": "1.11.0"
+    },
+    {
+     "name": "LibGit2_jll",
+     "uuid": "e37daf67-58a4-590a-8e99-b0245dd2ffc5",
+     "version": "1.9.7+0"
+    },
+    {
+     "name": "LibSSH2_jll",
+     "uuid": "29816b5a-b9ab-546f-933c-edad1886dfa8",
+     "version": "1.11.104+0"
+    },
+    {
+     "name": "Libdl",
+     "uuid": "8f399da3-3557-5675-b5ff-fb832c97cbdb",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Libffi_jll",
+     "path": "../../packages/Libffi_jll/EP787",
+     "uuid": "e9f186c6-92d2-5b65-8a66-fee21dc1b490",
+     "version": "3.4.7+0"
+    },
+    {
+     "name": "Libglvnd_jll",
+     "path": "../../packages/Libglvnd_jll/upkN8",
+     "uuid": "7e76a0d4-f3c7-5321-8279-8d96eeed0f29",
+     "version": "1.7.1+1"
+    },
+    {
+     "name": "Libiconv_jll",
+     "path": "../../packages/Libiconv_jll/q1Mhb",
+     "uuid": "94ce4f54-9a6c-5748-9c1c-f9c7231a4531",
+     "version": "1.18.1"
+    },
+    {
+     "name": "Libmount_jll",
+     "path": "../../packages/Libmount_jll/y1UKP",
+     "uuid": "4b2f31a3-9ecc-558c-b454-b3730dcb73e9",
+     "version": "2.42.4+0"
+    },
+    {
+     "name": "Libtiff_jll",
+     "path": "../../packages/Libtiff_jll/5PvcP",
+     "uuid": "89763e89-9b03-5906-acba-b20f662cd828",
+     "version": "4.7.3+0"
+    },
+    {
+     "name": "Libuuid_jll",
+     "path": "../../packages/Libuuid_jll/yoG0S",
+     "uuid": "38a345b3-de98-5d2b-a5d3-14cd9215e700",
+     "version": "2.42.4+0"
+    },
+    {
+     "name": "LinearAlgebra",
+     "uuid": "37e2e46d-f89d-539d-b4ee-838fcccc9c8e",
+     "version": "1.14.0"
+    },
+    {
+     "name": "LogExpFunctions",
+     "path": "../../packages/LogExpFunctions/iNqo2",
+     "uuid": "2ab3a3ac-af41-5b50-aa03-7779005ae688",
+     "version": "0.3.29"
+    },
+    {
+     "name": "Logging",
+     "uuid": "56ddb016-857b-54e1-b83d-db4d58db5568",
+     "version": "1.11.0"
+    },
+    {
+     "name": "MacroTools",
+     "path": "../../packages/MacroTools/Ar0jT",
+     "uuid": "1914dd2f-81c6-5fcd-8719-6d5c9610ff09",
+     "version": "0.5.16"
+    },
+    {
+     "name": "Markdown",
+     "uuid": "d6f4376e-aef5-505a-96c1-9c027394607a",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Measures",
+     "path": "../../packages/Measures/4QYr0",
+     "uuid": "442fdcdd-2543-5da2-b0f3-8c86c306513e",
+     "version": "0.3.3"
+    },
+    {
+     "name": "Missings",
+     "path": "../../packages/Missings/k2ZMQ",
+     "uuid": "e1d29d7a-bbdc-5cf2-9ac0-f12de2c33e28",
+     "version": "1.2.1"
+    },
+    {
+     "name": "Mmap",
+     "uuid": "a63ad114-7e13-5084-954f-fe012c677804",
+     "version": "1.11.0"
+    },
+    {
+     "name": "MozillaCACerts_jll",
+     "uuid": "14a3606d-f60d-562e-9121-12d972cd8159",
+     "version": "2026.12.03"
+    },
+    {
+     "name": "NaNMath",
+     "path": "../../packages/NaNMath/p7gxa",
+     "uuid": "77ba4419-2d1f-58cd-9bb1-8ffee604a2e3",
+     "version": "1.1.5"
+    },
+    {
+     "name": "NetworkOptions",
+     "uuid": "ca575930-c2e3-43a9-ace4-1e988b2c1908",
+     "version": "1.3.0"
+    },
+    {
+     "name": "Ogg_jll",
+     "path": "../../packages/Ogg_jll/ypXgB",
+     "uuid": "e7412a2a-1a6e-54c0-be00-318e2571c051",
+     "version": "1.3.6+0"
+    },
+    {
+     "name": "OpenBLAS_jll",
+     "uuid": "4536629a-c528-5b80-bd46-f80d51c5b363",
+     "version": "0.3.34+1"
+    },
+    {
+     "name": "OpenLibm_jll",
+     "uuid": "05823500-19ac-5b8b-9628-191a04bc5112",
+     "version": "0.8.8+0"
+    },
+    {
+     "name": "OpenSSL_jll",
+     "uuid": "458c3c95-2e84-50aa-8efc-19380b2a3a95",
+     "version": "3.5.10+0"
+    },
+    {
+     "name": "Opus_jll",
+     "path": "../../packages/Opus_jll/1vPwF",
+     "uuid": "91d4177d-7536-5919-b921-800302f37372",
+     "version": "1.6.1+0"
+    },
+    {
+     "name": "OrderedCollections",
+     "path": "../../packages/OrderedCollections/MglBA",
+     "uuid": "bac558e1-5e72-5ebc-8fee-abe8a469f55d",
+     "version": "1.8.2"
+    },
+    {
+     "name": "PCRE2_jll",
+     "uuid": "efcefdf7-47ab-520b-bdef-62a2eaa19f15",
+     "version": "10.49.1+0"
+    },
+    {
+     "name": "Pango_jll",
+     "path": "../../packages/Pango_jll/16ssY",
+     "uuid": "36c8627f-9965-5494-a995-c6b170f724f3",
+     "version": "1.58.2+0"
+    },
+    {
+     "name": "Parsers",
+     "path": "../../packages/Parsers/fGa39",
+     "uuid": "69de0a69-1ddd-5017-9359-2bf0b02dc9f0",
+     "version": "2.8.11"
+    },
+    {
+     "name": "Pixman_jll",
+     "path": "../../packages/Pixman_jll/boKTq",
+     "uuid": "30392449-352a-5448-841d-b1acce4e97dc",
+     "version": "0.46.4+0"
+    },
+    {
+     "name": "Pkg",
+     "uuid": "44cfe95a-1eb2-52ea-b672-e2afdf69b78f",
+     "version": "1.14.0"
+    },
+    {
+     "name": "PlotThemes",
+     "path": "../../packages/PlotThemes/8wyEl",
+     "uuid": "ccf2f8ad-2431-5c83-bf29-c5338b663b6a",
+     "version": "3.3.0"
+    },
+    {
+     "name": "PlotUtils",
+     "path": "../../packages/PlotUtils/k30nd",
+     "uuid": "995b91a9-d308-5afd-9ec6-746e21dbc043",
+     "version": "1.5.1"
+    },
+    {
+     "name": "Plots",
+     "path": "../../packages/Plots/78rqe",
+     "uuid": "91a5bcdd-55d7-5caf-9e0b-520d859cae80",
+     "version": "1.41.10"
+    },
+    {
+     "name": "PrecompileTools",
+     "path": "../../packages/PrecompileTools/nfDyG",
+     "uuid": "aea7be01-6a6a-4083-8856-8a6e6704d82a",
+     "version": "1.4.0"
+    },
+    {
+     "name": "Preferences",
+     "path": "../../packages/Preferences/Q68Ah",
+     "uuid": "21216c6a-2e73-6563-6e65-726566657250",
+     "version": "1.6.1"
+    },
+    {
+     "name": "Printf",
+     "uuid": "de0858da-6303-5e67-8744-51eddeeeb8d7",
+     "version": "1.11.0"
+    },
+    {
+     "name": "PtrArrays",
+     "path": "../../packages/PtrArrays/m7fuD",
+     "uuid": "43287f4e-b6f4-7ad1-bb20-aadabca52c3d",
+     "version": "1.4.0"
+    },
+    {
+     "name": "Qt6Base_jll",
+     "path": "../../packages/Qt6Base_jll/XX0rc",
+     "uuid": "c0090381-4147-56d7-9ebc-da0b1113ec56",
+     "version": "6.10.2+2"
+    },
+    {
+     "name": "Qt6Declarative_jll",
+     "path": "../../packages/Qt6Declarative_jll/jdLZr",
+     "uuid": "629bc702-f1f5-5709-abd5-49b8460ea067",
+     "version": "6.10.2+2"
+    },
+    {
+     "name": "Qt6ShaderTools_jll",
+     "path": "../../packages/Qt6ShaderTools_jll/rRI2E",
+     "uuid": "ce943373-25bb-56aa-8eca-768745ed7b5a",
+     "version": "6.10.2+1"
+    },
+    {
+     "name": "Qt6Svg_jll",
+     "path": "../../packages/Qt6Svg_jll/saNlO",
+     "uuid": "6de9746b-f93d-5813-b365-ba18ad4a9cf3",
+     "version": "6.10.2+0"
+    },
+    {
+     "name": "Qt6Wayland_jll",
+     "path": "../../packages/Qt6Wayland_jll/ZA5Gb",
+     "uuid": "e99dba38-086e-5de3-a5b1-6e4c66e897c3",
+     "version": "6.10.2+1"
+    },
+    {
+     "name": "REPL",
+     "uuid": "3fa0cd96-eef1-5676-8a61-b3b8758bbffb",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Random",
+     "uuid": "9a3f8284-a2c9-5f02-9a11-845980a1fd5c",
+     "version": "1.11.0"
+    },
+    {
+     "name": "RecipesBase",
+     "path": "../../packages/RecipesBase/Sjr3F",
+     "uuid": "3cdcf5f2-1ef4-517c-9805-6587b60abb01",
+     "version": "1.4.0"
+    },
+    {
+     "name": "RecipesPipeline",
+     "path": "../../packages/RecipesPipeline/BGM3l",
+     "uuid": "01d81517-befc-4cb6-b9ec-a95719d0359c",
+     "version": "0.6.12"
+    },
+    {
+     "name": "Reexport",
+     "path": "../../packages/Reexport/OxbHO",
+     "uuid": "189a3867-3050-52da-a836-e630ba90ab69",
+     "version": "1.2.2"
+    },
+    {
+     "name": "RelocatableFolders",
+     "path": "../../packages/RelocatableFolders/URtlI",
+     "uuid": "05181044-ff0b-4ac5-8273-598c1e38db00",
+     "version": "1.0.1"
+    },
+    {
+     "name": "Requires",
+     "path": "../../packages/Requires/1eCOK",
+     "uuid": "ae029012-a4dd-5104-9daa-d747884805df",
+     "version": "1.3.1"
+    },
+    {
+     "name": "SHA",
+     "uuid": "ea8e919c-243c-51af-8825-aaa63cd721ce",
+     "version": "1.13.0"
+    },
+    {
+     "name": "Scratch",
+     "path": "../../packages/Scratch/tDtSY",
+     "uuid": "6c6a2e73-6563-6170-7368-637461726353",
+     "version": "1.3.0"
+    },
+    {
+     "name": "Serialization",
+     "uuid": "9e88b42a-f829-5b0c-bbe9-9e923198166b",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Showoff",
+     "path": "../../packages/Showoff/mVNuK",
+     "uuid": "992d4aef-0814-514b-bc4d-f2e9a6c4116f",
+     "version": "1.1.1"
+    },
+    {
+     "name": "Sockets",
+     "uuid": "6462fe0b-24de-5631-8697-dd941f90decc",
+     "version": "1.11.0"
+    },
+    {
+     "name": "SortingAlgorithms",
+     "path": "../../packages/SortingAlgorithms/ZonD6",
+     "uuid": "a2af1166-a08f-5f64-846c-94a0d3cef48c",
+     "version": "1.2.3"
+    },
+    {
+     "name": "SparseArrays",
+     "uuid": "2f01184e-e22b-5df5-ae63-d93ebab69eaf",
+     "version": "1.14.0"
+    },
+    {
+     "name": "Statistics",
+     "uuid": "10745b16-79ce-11e8-11f9-7d13ad32a3b2",
+     "version": "1.11.5"
+    },
+    {
+     "name": "StatsAPI",
+     "path": "../../packages/StatsAPI/b8dYo",
+     "uuid": "82ae8749-77ed-4fe6-ae5f-f523153014b0",
+     "version": "1.8.0"
+    },
+    {
+     "name": "StatsBase",
+     "path": "../../packages/StatsBase/TkBxP",
+     "uuid": "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91",
+     "version": "0.34.13"
+    },
+    {
+     "name": "StructUtils",
+     "path": "../../packages/StructUtils/BFAGY",
+     "uuid": "ec057cc2-7a8d-4b58-b3b3-92acb9f63b42",
+     "version": "2.12.1"
+    },
+    {
+     "name": "StyledStrings",
+     "uuid": "f489334b-da3d-4c2e-b8f0-e476e12c162b",
+     "version": "1.13.0"
+    },
+    {
+     "name": "SuiteSparse_jll",
+     "uuid": "bea87d4a-7f5b-5778-9afe-8cc45184846c",
+     "version": "7.14.0+1"
+    },
+    {
+     "name": "TOML",
+     "uuid": "fa267f1f-6049-4f14-aa54-33bafae1ed76",
+     "version": "1.0.3"
+    },
+    {
+     "name": "Tar",
+     "uuid": "a4e569a6-e804-4fa4-b0f3-eef7a1d5b13e",
+     "version": "1.10.0"
+    },
+    {
+     "name": "TensorCore",
+     "path": "../../packages/TensorCore/77QBu",
+     "uuid": "62fd8b95-f654-4bbd-a8a5-9c27f68ccd50",
+     "version": "0.1.1"
+    },
+    {
+     "name": "Test",
+     "uuid": "8dfed614-e22c-5e08-85e1-65c5234f0b40",
+     "version": "1.11.0"
+    },
+    {
+     "name": "UUIDs",
+     "uuid": "cf7118a7-6976-5b1a-9a39-7adc72f591a4",
+     "version": "1.11.0"
+    },
+    {
+     "name": "Unicode",
+     "uuid": "4ec0a83e-493e-50e2-b9ac-8f72acf5a8f5",
+     "version": "1.11.0"
+    },
+    {
+     "name": "UnicodeFun",
+     "path": "../../packages/UnicodeFun/QjvWn",
+     "uuid": "1cfade01-22cf-5700-b092-accc4b62d6e1",
+     "version": "0.4.1"
+    },
+    {
+     "name": "Unzip",
+     "path": "../../packages/Unzip/BU542",
+     "uuid": "41fe7b60-77ed-43a1-b4f0-825fd5a5650d",
+     "version": "0.2.0"
+    },
+    {
+     "name": "Vulkan_Loader_jll",
+     "path": "../../packages/Vulkan_Loader_jll/Al9oF",
+     "uuid": "a44049a8-05dd-5a78-86c9-5fde0876e88c",
+     "version": "1.3.243+0"
+    },
+    {
+     "name": "Wayland_jll",
+     "path": "../../packages/Wayland_jll/m5orr",
+     "uuid": "a2964d1f-97da-50d4-b82a-358c7fce9d89",
+     "version": "1.24.0+0"
+    },
+    {
+     "name": "XZ_jll",
+     "path": "../../packages/XZ_jll/dRNtS",
+     "uuid": "ffd25f8a-64ca-5728-b0f7-c24cf3aae800",
+     "version": "5.8.4+0"
+    },
+    {
+     "name": "Xorg_libICE_jll",
+     "path": "../../packages/Xorg_libICE_jll/i96zb",
+     "uuid": "f67eecfb-183a-506d-b269-f58e52b52d7c",
+     "version": "1.1.2+0"
+    },
+    {
+     "name": "Xorg_libSM_jll",
+     "path": "../../packages/Xorg_libSM_jll/8p1nX",
+     "uuid": "c834827a-8449-5923-a945-d239c165b7dd",
+     "version": "1.2.6+0"
+    },
+    {
+     "name": "Xorg_libX11_jll",
+     "path": "../../packages/Xorg_libX11_jll/HBRQI",
+     "uuid": "4f6342f7-b3d2-589e-9d20-edeb45f2b2bc",
+     "version": "1.8.14+0"
+    },
+    {
+     "name": "Xorg_libXau_jll",
+     "path": "../../packages/Xorg_libXau_jll/J4NX6",
+     "uuid": "0c0b7dd1-d40b-584c-a123-a41640f87eec",
+     "version": "1.0.13+0"
+    },
+    {
+     "name": "Xorg_libXcursor_jll",
+     "path": "../../packages/Xorg_libXcursor_jll/drhiH",
+     "uuid": "935fb764-8cf2-53bf-bb30-45bb1f8bf724",
+     "version": "1.2.4+0"
+    },
+    {
+     "name": "Xorg_libXdmcp_jll",
+     "path": "../../packages/Xorg_libXdmcp_jll/tJKX9",
+     "uuid": "a3789734-cfe1-5b06-b2d0-1dd0d9d62d05",
+     "version": "1.1.6+0"
+    },
+    {
+     "name": "Xorg_libXext_jll",
+     "path": "../../packages/Xorg_libXext_jll/ZknMc",
+     "uuid": "1082639a-0dae-5f34-9b06-72781eeb8cb3",
+     "version": "1.3.8+0"
+    },
+    {
+     "name": "Xorg_libXfixes_jll",
+     "path": "../../packages/Xorg_libXfixes_jll/iQEXI",
+     "uuid": "d091e8ba-531a-589c-9de9-94069b037ed8",
+     "version": "6.0.2+0"
+    },
+    {
+     "name": "Xorg_libXi_jll",
+     "path": "../../packages/Xorg_libXi_jll/ZVTPq",
+     "uuid": "a51aa0fd-4e3c-5386-b890-e753decda492",
+     "version": "1.8.5+0"
+    },
+    {
+     "name": "Xorg_libXinerama_jll",
+     "path": "../../packages/Xorg_libXinerama_jll/ZTxyU",
+     "uuid": "d1454406-59df-5ea1-beac-c340f2130bc3",
+     "version": "1.1.7+0"
+    },
+    {
+     "name": "Xorg_libXrandr_jll",
+     "path": "../../packages/Xorg_libXrandr_jll/q66gc",
+     "uuid": "ec84b674-ba8e-5d96-8ba1-2a689ba10484",
+     "version": "1.5.6+0"
+    },
+    {
+     "name": "Xorg_libXrender_jll",
+     "path": "../../packages/Xorg_libXrender_jll/vV1qA",
+     "uuid": "ea2f1a96-1ddc-540d-b46f-429655e07cfa",
+     "version": "0.9.13+0"
+    },
+    {
+     "name": "Xorg_libpciaccess_jll",
+     "path": "../../packages/Xorg_libpciaccess_jll/6MCDN",
+     "uuid": "a65dc6b1-eb27-53a1-bb3e-dea574b5389e",
+     "version": "0.19.0+0"
+    },
+    {
+     "name": "Xorg_libxcb_jll",
+     "path": "../../packages/Xorg_libxcb_jll/f1ZGe",
+     "uuid": "c7cfdc94-dc32-55de-ac96-5a1b8d977c5b",
+     "version": "1.17.1+0"
+    },
+    {
+     "name": "Xorg_libxkbfile_jll",
+     "path": "../../packages/Xorg_libxkbfile_jll/epSk2",
+     "uuid": "cc61e674-0454-545c-8b26-ed2c68acab7a",
+     "version": "1.2.0+0"
+    },
+    {
+     "name": "Xorg_xcb_util_cursor_jll",
+     "path": "../../packages/Xorg_xcb_util_cursor_jll/vJSNh",
+     "uuid": "e920d4aa-a673-5f3a-b3d7-f755a4d47c43",
+     "version": "0.1.6+0"
+    },
+    {
+     "name": "Xorg_xcb_util_image_jll",
+     "path": "../../packages/Xorg_xcb_util_image_jll/DxYUJ",
+     "uuid": "12413925-8142-5f55-bb0e-6d7ca50bb09b",
+     "version": "0.4.1+0"
+    },
+    {
+     "name": "Xorg_xcb_util_jll",
+     "path": "../../packages/Xorg_xcb_util_jll/QkqQ2",
+     "uuid": "2def613f-5ad1-5310-b15b-b15d46f528f5",
+     "version": "0.4.1+0"
+    },
+    {
+     "name": "Xorg_xcb_util_keysyms_jll",
+     "path": "../../packages/Xorg_xcb_util_keysyms_jll/6xrou",
+     "uuid": "975044d2-76e6-5fbe-bf08-97ce7c6574c7",
+     "version": "0.4.1+0"
+    },
+    {
+     "name": "Xorg_xcb_util_renderutil_jll",
+     "path": "../../packages/Xorg_xcb_util_renderutil_jll/1seyw",
+     "uuid": "0d47668e-0667-5a69-a72c-f761630bfb7e",
+     "version": "0.3.10+0"
+    },
+    {
+     "name": "Xorg_xcb_util_wm_jll",
+     "path": "../../packages/Xorg_xcb_util_wm_jll/fL9pf",
+     "uuid": "c22f9ab0-d5fe-5066-847c-f4bb1cd4e361",
+     "version": "0.4.2+0"
+    },
+    {
+     "name": "Xorg_xkbcomp_jll",
+     "path": "../../packages/Xorg_xkbcomp_jll/nmqdm",
+     "uuid": "35661453-b289-5fab-8a00-3d9160c6a3a4",
+     "version": "1.5.0+0"
+    },
+    {
+     "name": "Xorg_xkeyboard_config_jll",
+     "path": "../../packages/Xorg_xkeyboard_config_jll/MQltr",
+     "uuid": "33bec58e-1273-512f-9401-5d533626f822",
+     "version": "2.48.0+0"
+    },
+    {
+     "name": "Xorg_xtrans_jll",
+     "path": "../../packages/Xorg_xtrans_jll/GstJ7",
+     "uuid": "c5fb5394-a638-5e4d-96e5-b29de1b5cf10",
+     "version": "1.6.0+0"
+    },
+    {
+     "name": "Zlib_jll",
+     "uuid": "83775a58-1f1d-513f-b197-d71354ab007a",
+     "version": "1.3.2+0"
+    },
+    {
+     "name": "Zstd_jll",
+     "uuid": "3161d3a3-bdf6-5164-811a-617609db77b4",
+     "version": "1.6.0+1"
+    },
+    {
+     "name": "eudev_jll",
+     "path": "../../packages/eudev_jll/Uz1V4",
+     "uuid": "35ca27e7-8b34-5b7f-bca9-bdc33f59eb06",
+     "version": "3.2.14+0"
+    },
+    {
+     "name": "fzf_jll",
+     "path": "../../packages/fzf_jll/PIePB",
+     "uuid": "214eeab7-80f7-51ab-84ad-2988db7cef09",
+     "version": "0.61.1+0"
+    },
+    {
+     "name": "libaom_jll",
+     "path": "../../packages/libaom_jll/tlfjn",
+     "uuid": "a4ae2306-e953-59d6-aa16-d00cac43593b",
+     "version": "3.15.3+0"
+    },
+    {
+     "name": "libass_jll",
+     "path": "../../packages/libass_jll/95TY2",
+     "uuid": "0ac62f75-1d6f-5e53-bd7c-93b484bb37c0",
+     "version": "0.17.5+0"
+    },
+    {
+     "name": "libblastrampoline_jll",
+     "uuid": "8e850b90-86db-534c-a0d3-1478176c7d93",
+     "version": "5.16.0+0"
+    },
+    {
+     "name": "libdecor_jll",
+     "path": "../../packages/libdecor_jll/Ha22M",
+     "uuid": "1183f4f0-6f2a-5f1a-908b-139f9cdfea6f",
+     "version": "0.2.2+0"
+    },
+    {
+     "name": "libdrm_jll",
+     "path": "../../packages/libdrm_jll/0jtGm",
+     "uuid": "8e53e030-5e6c-5a89-a30b-be5b7263a166",
+     "version": "2.4.134+0"
+    },
+    {
+     "name": "libevdev_jll",
+     "path": "../../packages/libevdev_jll/P7VH9",
+     "uuid": "2db6ffa8-e38f-5e21-84af-90c45d0032cc",
+     "version": "1.13.4+0"
+    },
+    {
+     "name": "libfdk_aac_jll",
+     "path": "../../packages/libfdk_aac_jll/6fM3s",
+     "uuid": "f638f0a6-7fb0-5443-88ba-1cc74229b280",
+     "version": "2.0.4+0"
+    },
+    {
+     "name": "libinput_jll",
+     "path": "../../packages/libinput_jll/Pw0e0",
+     "uuid": "36db933b-70db-51c0-b978-0f229ee0e533",
+     "version": "1.28.1+0"
+    },
+    {
+     "name": "libpicosat_jll",
+     "uuid": "6b231c3b-13f8-5ced-86ae-8860c7f75d86",
+     "version": "965.0.3+0"
+    },
+    {
+     "name": "libpng_jll",
+     "path": "../../packages/libpng_jll/OBtoa",
+     "uuid": "b53b4c65-9356-5827-b1ea-8c7a1a84506f",
+     "version": "1.6.59+1"
+    },
+    {
+     "name": "libva_jll",
+     "path": "../../packages/libva_jll/lPe5W",
+     "uuid": "9a156e7d-b971-5f62-b2c9-67348b8fb97c",
+     "version": "2.24.1+0"
+    },
+    {
+     "name": "libvorbis_jll",
+     "path": "../../packages/libvorbis_jll/UePdg",
+     "uuid": "f27f6e37-5d2b-51aa-960f-b287f2bc3b7a",
+     "version": "1.3.8+0"
+    },
+    {
+     "name": "mtdev_jll",
+     "path": "../../packages/mtdev_jll/A0NEZ",
+     "uuid": "009596ad-96f7-51b1-9f1b-5ce2d5e8a71e",
+     "version": "1.1.7+0"
+    },
+    {
+     "name": "nghttp2_jll",
+     "uuid": "8e850ede-7688-5339-a07c-302acd2aaf8d",
+     "version": "1.70.0+0"
+    },
+    {
+     "name": "p7zip_jll",
+     "uuid": "3f19e933-33d8-53b3-aaab-bd5110c3b7a0",
+     "version": "17.8.5+0"
+    },
+    {
+     "name": "x264_jll",
+     "path": "../../packages/x264_jll/fFdOY",
+     "uuid": "1270edf5-f2f9-52d2-97e9-ab00b5d0237a",
+     "version": "10164.0.1+0"
+    },
+    {
+     "name": "x265_jll",
+     "path": "../../packages/x265_jll/QkM1f",
+     "uuid": "dfaa095f-4041-5dcd-9319-2fabd8486b76",
+     "version": "4.1.0+0"
+    },
+    {
+     "name": "xkbcommon_jll",
+     "path": "../../packages/xkbcommon_jll/kKUyp",
+     "uuid": "d8fb68d0-12a3-5cfd-a85a-d49703b185fd",
+     "version": "1.13.0+0"
+    }
+   ]
+  }
+ ],
+ "features": {
+  "richDisplay": {
+   "file": "repl-display.jl",
+   "path": "/julia/etc/julia/startup.jl",
+   "env": "JULIA_BROWSER_DISPLAY_CHANNEL",
+   "protocol": "osc-5157/1"
+  }
+ },
+ "notices": [
+  "THIRD-PARTY-NOTICES.html"
+ ],
+ "protocols": {
+  "repl": 1
+ },
+ "files": [
+  {
+   "path": "packaging.json",
+   "size": 580341,
+   "sha256": "70501211c020f881fddf5a746259f46df2628506358413e12947d34333fe8f8f",
+   "role": "packaging"
+  },
+  {
+   "path": "img/julia.wasm.data.json",
+   "size": 4833,
+   "sha256": "e7b1115b1d9e5c055dce27d1699f4b403faaad675f35e9522b381f9144228cfa",
+   "role": "manifest"
+  },
+  {
+   "path": "img/data-000.wasm",
+   "size": 24000027,
+   "sha256": "8c5790125688f0b7af64093cacdf64b5f03d3e8ca7d9ca529e3a690167a7a504",
+   "role": "data"
+  },
+  {
+   "path": "img/data-001.wasm",
+   "size": 24000027,
+   "sha256": "cf690912974b5f2e1f2a8b476e698817da75bd1f2cebe15495b59a58f74cd14c",
+   "role": "data"
+  },
+  {
+   "path": "img/data-002.wasm",
+   "size": 24000027,
+   "sha256": "8c44fe4f451cf8fa925008c75d13d5c309bdf4811d7fa572f0a18316bb6ab73c",
+   "role": "data"
+  },
+  {
+   "path": "img/data-003.wasm",
+   "size": 24000027,
+   "sha256": "3fc6b59b13a332efd9ce8dbe5b7a6ece420935e2288763f3e1f2eac0c831ff8c",
+   "role": "data"
+  },
+  {
+   "path": "img/data-004.wasm",
+   "size": 24000027,
+   "sha256": "6f4d4c67e1d11e7020d12a81df225e40130760d2d623073f5af0ca0ea57a7eee",
+   "role": "data"
+  },
+  {
+   "path": "img/data-005.wasm",
+   "size": 24000027,
+   "sha256": "fcbc2b2ff9bf7a1f88d428d32c741edc43a5813137ce05c3f8b0c4ac81fd5a91",
+   "role": "data"
+  },
+  {
+   "path": "img/data-006.wasm",
+   "size": 24000027,
+   "sha256": "3581c092ffcc5b44f051708ed230e4a6fb4ac5499eacee608ca42fccf9178ecb",
+   "role": "data"
+  },
+  {
+   "path": "img/data-007.wasm",
+   "size": 24000027,
+   "sha256": "9207a4d9a9bca4a94fc922ea80b4f67e9eb767e971537bbf69a9ab2ced605669",
+   "role": "data"
+  },
+  {
+   "path": "img/data-008.wasm",
+   "size": 24000027,
+   "sha256": "04ba109f6ddc1dba9eafabf41c3d454c06c91548afe0a161e6856735d6ff5ced",
+   "role": "data"
+  },
+  {
+   "path": "img/data-009.wasm",
+   "size": 24000027,
+   "sha256": "7b83ab2dd028e6818c69091a1dbc43a8498d4bfebed233f5c05f28c9749bdb68",
+   "role": "data"
+  },
+  {
+   "path": "img/data-010.wasm",
+   "size": 24000027,
+   "sha256": "0221a76683be074db1865149fb118ad2316925c0e21b73bc9515e47991e53755",
+   "role": "data"
+  },
+  {
+   "path": "img/data-011.wasm",
+   "size": 24000027,
+   "sha256": "258ffffcd393777f0ba91d9adfc3111762b0c7c480901b546bf4b1d81d97fb48",
+   "role": "data"
+  },
+  {
+   "path": "img/data-012.wasm",
+   "size": 24000027,
+   "sha256": "d419e36c0e6039fd9b7ce1341f78a80943ca4651707a1205c9704989f1bbdc0b",
+   "role": "data"
+  },
+  {
+   "path": "img/data-013.wasm",
+   "size": 24000027,
+   "sha256": "6bf55adfc5a36363efbab2c99ffef80656e0d09722f2bb412e5c7d6a16d0e271",
+   "role": "data"
+  },
+  {
+   "path": "img/data-014.wasm",
+   "size": 24000027,
+   "sha256": "4bafe85f2d86ca563701f4166095a7ba14e59bbe99ed2f8c6e8a7a384b072f42",
+   "role": "data"
+  },
+  {
+   "path": "img/data-015.wasm",
+   "size": 24000027,
+   "sha256": "3b6c4d6e520e2d74e2be3fba06c2923e7319c90d780b083202c4e79b26a3950f",
+   "role": "data"
+  },
+  {
+   "path": "img/data-016.wasm",
+   "size": 24000027,
+   "sha256": "f46a6b03f22998b0f8f8836d9c1676da5241a4e9299e707c7aba85eae1b16734",
+   "role": "data"
+  },
+  {
+   "path": "img/data-017.wasm",
+   "size": 24000027,
+   "sha256": "aad60c8c762a29a817375065d8354084e2c8354a5624e7c947eb77713eee65f7",
+   "role": "data"
+  },
+  {
+   "path": "img/data-018.wasm",
+   "size": 24000027,
+   "sha256": "549cfcbef47331a72a81d4276f1a3a4366ccc1ba2962ad32d2fd92aaa9cc22d3",
+   "role": "data"
+  },
+  {
+   "path": "img/data-019.wasm",
+   "size": 24000027,
+   "sha256": "d84cf15f335c74c5f0aa66c0d9a04ef7bf9affb7f8f99bb966f3c16b170036db",
+   "role": "data"
+  },
+  {
+   "path": "img/data-020.wasm",
+   "size": 5264923,
+   "sha256": "baf5c8706f9652243ac389779340a7c0fa399933e3eced28301c6933ec7f09f2",
+   "role": "data"
+  },
+  {
+   "path": "img/code-00.wasm",
+   "size": 33554395,
+   "sha256": "63952ac56d7fd5e776a5776b706e2f635f5c03e7371dcc138f22978ff527ae24",
+   "role": "code"
+  },
+  {
+   "path": "img/code-01.wasm",
+   "size": 33554395,
+   "sha256": "4fc05e1c00bd491cb7da726dae35598c14df78ce13f79b1f736fbc2cd443d327",
+   "role": "code"
+  },
+  {
+   "path": "img/code-02.wasm",
+   "size": 33554395,
+   "sha256": "81d25ad91cef1c92f44e41c0d899ce200492c31a5ab21d7a2fc8c6ffbc55467b",
+   "role": "code"
+  },
+  {
+   "path": "img/code-03.wasm",
+   "size": 33554395,
+   "sha256": "51d5377af818ffa5432dda6b46541c803e801daa972e130b2c7c57b0160eb9bd",
+   "role": "code"
+  },
+  {
+   "path": "img/code-04.wasm",
+   "size": 33554395,
+   "sha256": "9b0a3c3d1d24cf7c3420f1dcc9ec2b8e0f584075ff1eec1a44437a9da0566161",
+   "role": "code"
+  },
+  {
+   "path": "img/code-05.wasm",
+   "size": 33554395,
+   "sha256": "14ed189cc768c3ab497d2f1b57b1cfe5a756e3a7e3123029b55d84480e557470",
+   "role": "code"
+  },
+  {
+   "path": "img/code-06.wasm",
+   "size": 1691365,
+   "sha256": "7e2f88a42d6e6a8f0262e3ff81476805a77750baede5f47709acd1eb9d0c9884",
+   "role": "code"
+  },
+  {
+   "path": "fs/files-00.wasm",
+   "size": 31346901,
+   "sha256": "f38749f6e3fcb3beef46dba60db8a0a770b5daac258a037e64ec74e983bb75a2",
+   "role": "files"
+  },
+  {
+   "path": "repl-display.jl",
+   "size": 1933,
+   "sha256": "a5ea328f4485b6d404630f22f84f80187a5c2f5d2388e833064e5f291f2ccfe6",
+   "role": "startup"
+  },
+  {
+   "path": "THIRD-PARTY-NOTICES.html",
+   "size": 1787868,
+   "sha256": "4fd77236f25344bca30050509f39aaee6a39f3a3fb96bcfdfc7300b450d6eb45",
+   "role": "notice"
+  }
+ ],
+ "totalBytes": 722005074,
+ "producer": {
+  "tool": "@julialang/juliaw/bin/julia-distribution 0.1.0",
+  "source": "7bcbe1d7b5ec83a6e6fe4c920903264ee9468d6434188da9305a50bdbad9c622"
+ }
+}
