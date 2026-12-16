@@ -8,6 +8,8 @@ import { parseArgs } from 'node:util';
 import { planRelease } from './edge/plan.mjs';
 import { singleRange } from '../packages/juliaw/browser/src/range.mjs';
 
+import { defaultMirror as kitDefaultMirror } from '../packages/juliaw/browser/juliaw-site.js';
+
 const root = fileURLToPath(new URL('../', import.meta.url));
 const kit = join(root, 'packages/juliaw/browser');
 const demos = new Map([
@@ -93,7 +95,7 @@ export async function serveExamples(mirror, { port, xterm } = {}) {
       if (example === 'mirror') data = data.replace(pilot, mirror + 'replica/').replace('data-distribution=', 'data-sw="./juliaw-sw.js" data-assets="online" data-distribution=');
     } else if (path === 'juliaw-site.js') {
       data = await readFile(join(kit, path), 'utf8');
-      data = data.replace('https://dist.juliawasm.org/', mirror)
+      data = data.replace(kitDefaultMirror, mirror)
         .replace('mirrors = [defaultMirror]', 'mirrors = [defaultMirror, ' + JSON.stringify(mirror + 'replica/') + ']')
         .replace('...kitFiles]', '...kitFiles, "demo.mjs"' + (widgets.has(example) ? ', "repl.mjs", "xterm.js", "xterm.css"' : '') + ']');
     } else if (path === 'demo.mjs') data = await readFile(join(root, 'examples', demos.get(example), path));

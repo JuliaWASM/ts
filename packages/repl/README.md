@@ -84,7 +84,6 @@ write(file, "twice(x) = 2x\n")
 includet(file)
 twice(21)
 write(file, "twice(x) = 3x\n")
-Revise.revise()
 twice(21)
 ```
 

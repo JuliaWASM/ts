@@ -96,7 +96,7 @@ async function run(engine) {
       ['using Revise', null],
       ['file = joinpath(homedir(), "demo.jl"); write(file, "twice(x) = 2x\\n"); includet(file)', null],
       ['println(twice(21))', /\n42\r?\n/],
-      ['write(file, "twice(x) = 3x\\n"); Revise.revise()', null],
+      ['write(file, "twice(x) = 3x\\n"); nothing', null],
       ['println(twice(21))', /\n63\r?\n/],
     ];
     for (const [line, expected] of inputs) {
