@@ -2,7 +2,9 @@
 
 Run Julia in a dedicated Web Worker. Send a command, attach a terminal, or build an editor that loads a pinned Julia environment. Computation stays in the tab. A service worker can save the runtime and page for offline use.
 
-## Start with one tag
+## Hosted one-tag example (pending deployment)
+
+`@julialang/juliaw` and `@julialang/repl` are not yet published to npm. Use the local workspaces or [build package tarballs](docs/README.md#packages-and-releases). The kit’s default mirror is a placeholder until the hosted mirror is live. Configure a mirror or use the loopback example below.
 
 Copy the [browser kit](packages/juliaw/README.md#serve-the-browser-kit) beside your page and serve it over HTTPS or loopback HTTP.
 
@@ -23,7 +25,7 @@ The tag starts `julia-repl` headlessly and resolves `window.juliaw` at its first
 </script>
 ```
 
-The REPL image, descriptor and notices total about 722 MB. The default mirror URL is a placeholder for deployment. Use the local examples to try the packages with a staged image.
+The REPL image, descriptor and notices total about 722 MB. The mirror serves distributions from Cloudflare R2 through a Worker on `workers.dev`. The app serves its own browser kit and service worker. See the [mirror runbook](docs/R2.md).
 
 | Goal | Where to start |
 | --- | --- |

@@ -4,6 +4,8 @@ Connect a Julia session to an existing terminal. Julia runs in its own worker. Y
 
 ## Open a terminal
 
+`@julialang/juliaw` and `@julialang/repl` are not yet published to npm. Use the local workspaces or [package tarballs](../../docs/README.md#packages-and-releases). The kit’s default mirror is a placeholder until the hosted mirror is live. Configure a mirror or run the [loopback REPL example](../../examples/README.md).
+
 In a bundled page, use matching versions of `@julialang/repl` and its peer `@julialang/juliaw`, plus `@xterm/xterm`. Put `<div id="terminal"></div>` in the page and serve the [browser kit](../juliaw/README.md#serve-the-browser-kit) beside it. This example starts a single session. Omit the automatic loader tag.
 
 ```js

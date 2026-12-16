@@ -4,6 +4,8 @@ Start Julia in a browser worker. Choose the code and initial filesystem by pinni
 
 ## Serve the browser kit
 
+`@julialang/juliaw` and `@julialang/repl` are not yet published to npm. Use the local workspace or install the [generated tarballs](../../docs/README.md#packages-and-releases). The kit’s default mirror is a placeholder until the Cloudflare Worker on `workers.dev` is live. Configure a mirror or run the [loopback examples](../../examples/README.md) before trying the tag.
+
 The package ships a `browser/` directory. For a page at `/lab/`, copy the contents beside its `index.html`.
 
 ```sh
@@ -11,7 +13,7 @@ mkdir -p public/lab
 cp -R node_modules/@julialang/juliaw/browser/. public/lab/
 ```
 
-Serve JavaScript as JavaScript over HTTPS or localhost. Set `Cache-Control: no-cache` on `juliaw-sw.js` and `juliaw-site.js`. Serve the page at the canonical directory URL. Use this tag once.
+Serve JavaScript as JavaScript over HTTPS or localhost. Set `Cache-Control: no-cache` on `juliaw-sw.js` and `juliaw-site.js`. Serve the page at the canonical directory URL. The hosted one-tag example is pending deployment. Use this tag once with a configured mirror.
 
 ```html
 <script type="module" src="./juliaw.js"></script>
@@ -22,8 +24,9 @@ A subsequent module can await `window.juliaw`. With the defaults it resolves to 
 | Attribute | Default | Meaning |
 | --- | --- | --- |
 | `data-distribution` | `julia-repl` | Name in the kit’s lock file. Each name selects an exact descriptor digest. |
-| `data-mirror` | Kit’s public mirror | Absolute HTTPS directory serving the same content-addressed layout. Local HTTP works on loopback. |
+| `data-mirror` | Kit’s configured default, currently a placeholder | Absolute HTTPS directory serving the same content-addressed layout. Local HTTP works on loopback. |
 | `data-sw` | `./juliaw-sw.js` | Service worker URL relative to the document. Its directory must contain the page. |
+| `data-scope` | Service worker directory | Set `data-scope="/"` explicitly to allow a worker at the origin root. For the API, use `scope: "/"`. |
 | `data-start` | `repl` | `prepare` resolves to a `Prepared` handle without starting a session. |
 | `data-assets` | `online` | `cache-only` fails on a missing asset without fetching it. |
 

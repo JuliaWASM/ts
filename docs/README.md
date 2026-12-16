@@ -1,5 +1,7 @@
 # Julia browser kit and distribution delivery
 
+`@julialang/juliaw` and `@julialang/repl` are not yet published to npm. Use the workspaces or local tarballs. The default mirror is a placeholder until the Cloudflare Worker on `workers.dev` is deployed. Use the [loopback examples](../examples/README.md) or a configured mirror in the meantime. [R2 runbook](R2.md)
+
 ## Browser compatibility
 
 | Environment | Coverage |
