@@ -34,6 +34,7 @@ async function firefox(executable, profile) {
     'network.proxy.no_proxies_on': 'localhost,127.0.0.1',
     'network.dns.disablePrefetch': true,
     'network.trr.mode': 5,
+    'browser.sessionhistory.max_total_viewers': 0,
     'network.captive-portal-service.enabled': false,
     'network.connectivity-service.enabled': false,
     'app.update.enabled': false,

@@ -64,6 +64,15 @@ async function send(browser, line) {
   return (await poll(browser, () => window.commandResult)).output;
 }
 
+async function stopSession(browser) {
+  await browser.eval(async () => {
+    const loaded = await window.juliaw?.catch(() => undefined);
+    const repl = window.exampleRepl ?? (loaded?.kind === 'repl' ? loaded.session : null);
+    await repl?.terminate();
+    await (loaded?.kind === 'repl' ? loaded.assets : loaded)?.release();
+  });
+}
+
 function expectOutput(output, pattern) {
   assert.match(output.replace(/\x1b\][^\x07]*(?:\x07)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, ''), pattern);
 }
@@ -86,6 +95,7 @@ async function run(engine) {
     assert(coldGets.length >= 30 && coldGets.every(({ origin }) => origin === new URL(app.url).origin));
     console.log(engine, 'one-tag first prompt and 1+1', cold.timeMs, 'ms;', coldGets.length, 'anonymous cross-origin GETs');
 
+    await stopSession(browser);
     await browser.visit(app.url + 'repl/');
     await poll(browser, visible, 'repl');
     await browser.eval(() => document.querySelector('.xterm-helper-textarea').focus());
@@ -120,6 +130,7 @@ async function run(engine) {
     console.log(engine, 'plot display', plot.mime, plot.bytes, 'bytes');
 
 
+    await stopSession(browser);
     await browser.visit(app.url + 'editor/');
     await poll(browser, visible, 'repl');
     await browser.eval(() => {
@@ -137,6 +148,7 @@ async function run(engine) {
     });
     console.log(engine, 'editor selection returned 55');
 
+    await stopSession(browser);
     await browser.visit(app.url + 'command/');
     await poll(browser, visible, 'command');
     console.log(engine, 'command output 42 and exit 0');
@@ -161,6 +173,7 @@ async function run(engine) {
         if (request.url.endsWith('/' + sha)) await cache.put(request, new Response('corrupt'));
       }
     }, packaging.sha256);
+    await stopSession(browser);
     mirror.corrupt.add(packaging.key);
     await browser.reload();
     const rejected = await poll(browser, async () => {
@@ -177,6 +190,7 @@ async function run(engine) {
     await poll(browser, visible, 'plain');
     console.log(engine, 'same-size corrupt mirror object rejected; poisoned cache evicted and repaired');
 
+    await stopSession(browser);
     await browser.visit(app.url + 'offline/');
     await poll(browser, visible, 'plain');
     await browser.eval(async () => {
@@ -193,6 +207,7 @@ async function run(engine) {
     const before = mirror.requests.length;
     const file = plan.objects.find(({ type }) => type === 'application/wasm');
     const rangeOf = file.file.split('/').slice(-2).join('/');
+    await stopSession(browser);
     const closed = [app.url, mirror.url];
     await Promise.all([app.close(), mirror.close()]);
     stopped = true;
