@@ -1,0 +1,6 @@
+precompile(Tuple{typeof(Revise.includet), String})
+precompile(Tuple{typeof(Revise._includet), typeof(identity), Module, String})
+precompile(Tuple{typeof(Revise.revise)})
+precompile(Tuple{typeof(Revise._revise)})
+precompile(Tuple{typeof(Revise.revise_first), Expr})
+precompile(Tuple{typeof(Revise.__init__)})

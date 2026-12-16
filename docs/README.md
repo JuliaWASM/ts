@@ -22,13 +22,13 @@ List the exact public navigation, scripts and UI resources in the offline shell.
 
 An online session can continue with verified bytes if it runs out of storage. `saveOffline()` reports incomplete saves. A cache-only session rejects missing or corrupt bytes. The mirror controls runtime downloads and the guest package policy controls package requests.
 
-For upgrades, deploy the complete kit and its reviewed release pin together. The old service worker can finish active sessions. Close its tabs before opening a page that needs the new revision. Roll back by redeploying a previously reviewed kit and retaining its immutable objects. Version 0.1.0 retains verified objects and the revisioned shells in origin Cache Storage. Automated pin updates, old-release garbage collection, and integration into an existing service worker are future work.
+For upgrades, deploy the complete kit and its reviewed release pin together. The old service worker can finish active sessions. Close its tabs before opening a page that needs the new revision. Roll back by redeploying a previously reviewed kit and retaining its immutable objects. The kit retains verified objects and the revisioned shells in origin Cache Storage. Automated pin updates, old-release garbage collection, and integration into an existing service worker are future work.
 
 ## Distribution format
 
 A source recipe declares guest launch settings, target features, startup inputs and required notices. The Node CLI reads the staged image packaging table, checks carrier and payload digests, and generates a descriptor. The [source schema](../packages/juliaw/schema/distribution-source.schema.json) and [descriptor schema](../packages/juliaw/schema/distribution.schema.json) describe their formats. A pin identifies the exact descriptor by URL, byte length and SHA-256.
 
-The [distribution catalogue](../distributions/) contains only recipes, descriptors and pins. Pluto Welcome and Plant growth remain unavailable via the mirror until their frontend, depot and notebook transports pass kit integration. Large objects live separately under the content-addressed keys in the [R2 runbook](R2.md).
+See [distribution sources, contents and use](distributions.md) and the [distribution catalogue](../distributions/). Large objects live separately under the content-addressed keys in the [R2 runbook](R2.md).
 
 ## Packages and releases
 

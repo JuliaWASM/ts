@@ -2,6 +2,28 @@
 
 Run Julia in a dedicated Web Worker. Send a command, attach a terminal, or build an editor that loads a pinned Julia environment. Computation stays in the tab. A service worker can save the runtime and page for offline use.
 
+## Choose a distribution
+
+A distribution pairs a Julia image with a filesystem and startup instructions. The site pins its descriptor. The browser checks each download and can reuse it across visits.
+
+**Julia REPL** is the default here. The first prompt takes about 720 MB from the mirror. This tag starts the session in a worker. For a visible terminal, [attach the terminal widget](#add-a-repl-widget) with `@julialang/repl`.
+
+```html
+<script type="module" src="./juliaw.js" data-distribution="julia-repl"></script>
+```
+
+**Pluto notebooks** use the separate [`@plutojl/pluto` kit](https://github.com/JuliaPluto/plutow). Install that package and run `npx pluto-site lab`. In `lab/index.html`, choose one tag. Welcome opens an editable tutorial. Plant growth opens a data analysis with an interactive chart. On a cold Chromium visit, Welcome downloads about 987 MB from the mirror and Plant growth about 990 MB.
+
+```html
+<script type="module" src="./pluto.js" data-distribution="pluto-welcome"></script>
+```
+
+```html
+<script type="module" src="./pluto.js" data-distribution="pluto-plants"></script>
+```
+
+Each loader reads its own catalogue. To pin another release, put the reviewed pin in the catalogue exported by your copy of `juliaw-site.js` and change `shellRevision`. See [distribution sources, package versions, mirror layout and pinning](https://github.com/JuliaWASM/ts/blob/main/docs/distributions.md).
+
 ## Add Julia to your website
 
 Install the kit with `npm install @julialang/juliaw` (add `@julialang/repl` for the terminal widget), or unpack a release tarball. The default mirror serves the pinned REPL release. The loopback example server runs the same pages locally. [Package archives](docs/README.md#packages-and-releases) · [Local examples](examples/README.md)
@@ -116,7 +138,7 @@ To make the widget available offline too, add `repl.html`, `terminal.mjs`, `repl
 | Print a result and exit | [Command session](packages/juliaw/README.md#run-a-command) |
 | Attach a terminal or run an editor selection | [Terminal and editor](packages/repl/README.md) |
 | Save a page for offline use | [Offline setup](packages/juliaw/README.md#offline-use) |
-| Inspect the Pluto starter descriptors | [Pluto distributions](packages/juliaw/README.md#pluto-distributions) |
+| Open a Pluto notebook | [Notebook loader and distributions](https://github.com/JuliaPluto/plutow) |
 | Build, mirror, or verify a distribution | [Distribution format and delivery](docs/README.md) |
 
 ## Try the examples locally

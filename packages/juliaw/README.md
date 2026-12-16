@@ -2,6 +2,28 @@
 
 Start Julia in a browser worker. Choose the code and initial filesystem by pinning a distribution. Each session has its own Julia process state, byte streams and guest files.
 
+## Choose a distribution
+
+A distribution pairs a Julia image with a filesystem and startup instructions. The site pins its descriptor. The browser checks each download and can reuse it across visits.
+
+**Julia REPL** is the default here. The first prompt takes about 720 MB from the mirror. This tag starts the session in a worker. For a visible terminal, [attach the terminal widget](#add-a-repl-widget) with `@julialang/repl`.
+
+```html
+<script type="module" src="./juliaw.js" data-distribution="julia-repl"></script>
+```
+
+**Pluto notebooks** use the separate [`@plutojl/pluto` kit](https://github.com/JuliaPluto/plutow). Install that package and run `npx pluto-site lab`. In `lab/index.html`, choose one tag. Welcome opens an editable tutorial. Plant growth opens a data analysis with an interactive chart. On a cold Chromium visit, Welcome downloads about 987 MB from the mirror and Plant growth about 990 MB.
+
+```html
+<script type="module" src="./pluto.js" data-distribution="pluto-welcome"></script>
+```
+
+```html
+<script type="module" src="./pluto.js" data-distribution="pluto-plants"></script>
+```
+
+Each loader reads its own catalogue. To pin another release, put the reviewed pin in the catalogue exported by your copy of `juliaw-site.js` and change `shellRevision`. See [distribution sources, package versions, mirror layout and pinning](https://github.com/JuliaWASM/ts/blob/main/docs/distributions.md).
+
 ## Add Julia to your website
 
 Install the kit with `npm install @julialang/juliaw` (add `@julialang/repl` for the terminal widget), or unpack a release tarball. The default mirror serves the pinned REPL release. The loopback example server runs the same pages locally. [Package archives](https://github.com/JuliaWASM/ts/blob/main/docs/README.md#packages-and-releases) · [Local examples](https://github.com/JuliaWASM/ts/blob/main/examples/README.md)
@@ -209,10 +231,6 @@ const options = {
 `files` supplies startup inputs to the guest. The command example reads such an input. A memory home is the default. Only files under the mounted home persist. One tab at a time can write an IndexedDB home. Inspect `await session.fs.status()`, wait for the command to finish, then `await session.fs.flush()` before leaving. `await session.fs.exportHome()` returns tar bytes for backup.
 
 The guest defaults to offline package mode. Enable the package option only with a configured proxy that serves the registry, package and artifact requests you need. Package availability depends on your proxy and saved depot. Native libraries and external programs require compatible builds or alternatives. Runtime mirrors and package proxies serve different requests.
-
-## Pluto distributions
-
-Pluto Welcome (`pluto-welcome`) and Plant growth (`pluto-plants`) have separate [candidate descriptors](https://github.com/JuliaWASM/ts/tree/main/distributions). Both are **not yet served from the mirror**. Launch through the browser kit still needs a matching Pluto frontend, image-keyed depot seeding, notebook server readiness, and loopback HTTP and WebSocket routing. Their catalogue entries remain disabled until these steps pass together in both browsers.
 
 ## Node 24 distribution tools
 

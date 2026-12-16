@@ -1,11 +1,5 @@
 # Distribution catalogue
 
-Each directory has the source recipe, generated descriptor and exact content-addressed pin. The image carriers, filesystem bytes and notices are staged and mirrored separately.
+[`julia-repl`](julia-repl/) is the default terminal distribution. This directory holds the image inputs, launch recipe, descriptor and exact release pin. Keep large files and notices on the mirror.
 
-| Name | Mirror status |
-| --- | --- |
-| `julia-repl` | First release candidate, with Revise and Plots. The kit pins this distribution. |
-| `pluto-welcome` | Not yet served from the mirror. |
-| `pluto-plants` | Not yet served from the mirror. |
-
-For both Pluto images, the site adapter needs to seed the depot, start the notebook server, connect HTTP and WebSocket traffic, and load the matching notebook frontend. Test that flow through this kit before enabling either pin. See the [R2 runbook](../docs/R2.md) for upload and rollback.
+See [how distributions are built, selected and updated](../docs/distributions.md), the [mirror runbook](../docs/R2.md) and [Pluto's separate catalogue](https://github.com/JuliaPluto/plutow/tree/main/distributions).
