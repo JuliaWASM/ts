@@ -3,7 +3,10 @@
     "julia": {
       "url": "https://github.com/pankgeorg/julia.git",
       "commit": "9eceee8f8fdeb61f3dc6cb905e7703e265bc8022",
-      "branch": "juliaw-1.14"
+      "branch": "juliaw-1.14",
+      "depth": 256,
+      "versionCommit": "ae67d51790a4f5425d7ccf21a7203d6c1035681b",
+      "buildNumber": 217
     },
     "libuv": {
       "url": "https://github.com/pankgeorg/libuv.git",

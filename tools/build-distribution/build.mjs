@@ -68,11 +68,18 @@ function clone() {
     if (!existsSync(join(dir, bare ? 'HEAD' : '.git/HEAD')))
       run('git', ['init', '-q', ...(bare ? ['--bare'] : []), dir]);
     const git = (...args) => run('git', ['-C', dir, ...args]);
-    if (!output('git', '-C', dir, 'branch', '--list', 'source')) {
-      git('fetch', '--depth=1', '--no-tags', url, pin.commit + ':refs/heads/source');
-    }
+    const hasSource = output('git', '-C', dir, 'branch', '--list', 'source');
     const rev = ref => output('git', '-C', dir, 'rev-parse', ref);
+    if (hasSource) check(rev('refs/heads/source') === pin.commit, 'Wrong revision in ' + dir);
+    // Julia derives its prerelease build number from the last change to VERSION.
+    if (!hasSource || (pin.depth && Number(output('git', '-C', dir, 'rev-list', '--count', 'source')) < pin.depth)) {
+      git('fetch', '--depth=' + (pin.depth ?? 1), '--no-tags', url, pin.commit + ':refs/heads/source');
+    }
     check(rev('refs/heads/source') === pin.commit, 'Wrong revision in ' + dir);
+    if (pin.versionCommit) {
+      const count = output('git', '-C', dir, 'rev-list', '--count', pin.versionCommit + '..source');
+      check(Number(count) === pin.buildNumber, 'Wrong Julia build number ' + count + ' in ' + dir);
+    }
     if (!bare) {
       if (!existsSync(join(dir, '.git/index'))) git('checkout', '-q', '--detach', pin.commit);
       check(rev('HEAD') === pin.commit, 'Wrong checkout in ' + dir);
