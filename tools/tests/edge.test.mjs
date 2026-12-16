@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { Readable } from 'node:stream';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { catalogue } from '../../packages/juliaw/browser/src/catalogue.mjs';
+import { planRelease } from '../edge/plan.mjs';
 
+const stage = process.env.JULIAW_TEST_STAGE;
+const approved = 'distributions/release-candidates.json';
 const base = 'http://127.0.0.1:9/';
 const exec = promisify(execFile);
 
@@ -30,5 +36,40 @@ test('plan and both upload modes reject disabled releases and altered pins befor
           '--stage', dir, '--approved', file, '--base', base, '--bucket', 'fixture-bucket']), { stderr: error });
       });
     }
+  }
+});
+
+test('verifier rejects wrong or conflicting cache directives on immutable objects and channels', { skip: !stage }, async (t) => {
+  const plan = await planRelease({ stage, approved, base, bucket: 'fixture-bucket' });
+  const { serveMirror } = await import('../serve.mjs');
+  const mirror = await serveMirror(plan);
+  t.after(() => mirror.close());
+  let key, policy;
+  const proxy = createServer(async (req, res) => {
+    const upstream = await fetch(new URL(req.url, mirror.url), { method: req.method, headers: req.headers });
+    const headers = Object.fromEntries(upstream.headers);
+    if (req.url === '/' + key) headers['cache-control'] = policy;
+    res.writeHead(upstream.status, headers);
+    if (!upstream.body) return res.end();
+    const body = Readable.fromWeb(upstream.body);
+    body.on('error', () => res.destroy());
+    res.on('close', () => body.destroy());
+    body.pipe(res);
+  });
+  proxy.listen(0, '127.0.0.1');
+  await once(proxy, 'listening');
+  t.after(() => { proxy.close(); proxy.closeAllConnections(); });
+  const proxyBase = 'http://127.0.0.1:' + proxy.address().port + '/';
+  for ([key, policy] of [
+    [plan.objects[0].key, 'private, max-age=0, immutable'],
+    [plan.objects[0].key, plan.objects[0].cache + ', no-cache'],
+    [plan.objects[0].key, plan.objects[0].cache.replace(', no-transform', '')],
+    [plan.channels[0].key, 'no-cache, max-age=86400'],
+  ]) {
+    await t.test(policy, async () => {
+      await assert.rejects(exec(process.execPath, ['tools/edge/index.mjs', 'verify', '--promote',
+        '--stage', stage, '--approved', approved, '--base', proxyBase, '--bucket', plan.bucket]),
+      { stderr: /Unexpected HTTP status or metadata/ });
+    });
   }
 });

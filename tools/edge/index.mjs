@@ -14,14 +14,18 @@ const usage = `node tools/edge/index.mjs <plan|upload|verify> --stage DIR --appr
 Upload additionally takes --endpoint URL --profile NAME. Use --dry-run to print without writes or network.
 Upload --promote additionally takes --previous-dir DIR. Verify --promote includes the channel.`;
 const rowGroups = (plan) => ['objects', 'descriptors', 'channels'].map((group) => [group, plan[group]]);
-const cacheMatches = (row, value) => (value ?? '').split(',').map((token) => token.trim().toLowerCase())
-  .includes(row.body ? 'no-cache' : 'immutable');
+function cacheMatches(expected, value) {
+  const tokens = (header) => header.toLowerCase().split(',').map((token) => token.trim().replace(/\s*=\s*/g, '=')).sort();
+  const actual = tokens(value ?? '');
+  const required = tokens(expected);
+  return actual.length === required.length && actual.every((token, index) => token === required[index]);
+}
 
 function metadataMatches(row, headers) {
   return headers.get('Content-Type')?.split(';')[0].trim() === row.type &&
     headers.get('Content-Length') === String(row.size) && !headers.has('Content-Encoding') &&
     headers.get('Access-Control-Allow-Origin') === '*' && headers.has('ETag') &&
-    cacheMatches(row, headers.get('Cache-Control'));
+    cacheMatches(row.cache, headers.get('Cache-Control'));
 }
 
 async function verifyRow(base, row) {
