@@ -6,7 +6,7 @@ Run Julia in a dedicated Web Worker. Send a command, attach a terminal, or build
 
 `@julialang/juliaw` and `@julialang/repl` are not yet published to npm. Use the local workspaces or [build package tarballs](docs/README.md#packages-and-releases). The kit’s default mirror is a placeholder until the hosted mirror is live. Configure a mirror or use the loopback example below.
 
-Copy the [browser kit](packages/juliaw/README.md#serve-the-browser-kit) beside your page and serve it over HTTPS or loopback HTTP.
+Copy the [browser kit](packages/juliaw/README.md#serve-the-browser-kit) beside your page in an app directory such as `/lab/` and serve it over HTTPS or loopback HTTP.
 
 ```html
 <script type="module" src="./juliaw.js"></script>
