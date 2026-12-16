@@ -1,6 +1,6 @@
 # Julia browser kit and distribution delivery
 
-Both packages are still unpublished on npm. Use the workspaces or local tarballs. The default mirror is `https://wasm-dist.julialang.workers.dev/`. The hosted mirror is being brought up. Try the kit on loopback in the meantime. [Local examples](../examples/README.md) · [R2 runbook](R2.md)
+Both packages are still unpublished on npm. Use the workspaces or local tarballs. The default mirror is `https://wasm-dist.julialang.workers.dev/`. The loopback example server runs the kit locally. [Local examples](../examples/README.md) · [R2 runbook](R2.md)
 
 ## Browser compatibility
 
