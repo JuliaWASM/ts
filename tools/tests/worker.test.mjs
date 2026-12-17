@@ -9,6 +9,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { digest, planRelease } from '../edge/plan.mjs';
+import { listen } from '../serve.mjs';
 import { localWorker } from './worker-fixture.mjs';
 
 const stage = process.env.JULIAW_TEST_STAGE;
@@ -271,7 +272,7 @@ test('gzip and identity have independent validators, lengths and cache entries',
   assert.deepEqual(Buffer.from(await cached.arrayBuffer()), plain);
 });
 
-test('variant publishing uses only sidecar PUTs and verifies existing content before skipping', { skip: !module }, async t => {
+test('variant publishing detects missing and existing gzip copies behind a normalizing proxy', { skip: !module }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'juliaw-publish-'));
   let worker;
   t.after(async () => {
@@ -299,11 +300,28 @@ test('variant publishing uses only sidecar PUTs and verifies existing content be
   await writeFile(catalogue, JSON.stringify({ test: { status: 'available', pin } }));
   const plan = await planRelease({ stage: dir, approved, catalogue, base: 'http://127.0.0.1/' });
   worker = await localWorker(plan, dir, module);
+  let override;
+  const front = await listen(async (req, res) => {
+    const headers = { ...req.headers, host: new URL(worker.url).host };
+    if (headers['accept-encoding'] === 'gzip, identity;q=0') headers['accept-encoding'] = 'gzip';
+    const upstream = await new Promise((resolve, reject) => {
+      get(new URL(req.url, worker.url), { method: req.method, headers }, resolve).on('error', reject);
+    });
+    const patch = headers['accept-encoding'] === 'gzip' && req.method === 'HEAD' ? override : undefined;
+    res.writeHead(upstream.statusCode, { ...upstream.headers, ...patch });
+    upstream.pipe(res);
+  });
+  t.after(() => front.close());
   const command = (op, ...args) => exec(process.execPath, ['tools/edge/index.mjs', op, '--variants-only',
-    '--stage', dir, '--approved', approved, '--catalogue', catalogue, '--base', worker.url, ...args],
+    '--stage', dir, '--approved', approved, '--catalogue', catalogue, '--base', front.url, ...args],
     { env: { ...process.env, PATH: dir } });
   const { variants } = JSON.parse((await command('plan')).stdout);
   assert.equal(variants.length, 2);
+  const normalized = await fetch(front.url + variants[0].original, {
+    method: 'HEAD', headers: { 'Accept-Encoding': 'gzip, identity;q=0' },
+  });
+  assert.equal(normalized.status, 200);
+  assert.equal(normalized.headers.get('Content-Encoding'), null);
   assert.match((await command('upload')).stdout, /Dry run/);
   await writeFile(join(dir, 'wrangler'), `#!/bin/sh
 set -eu
@@ -312,6 +330,12 @@ set -eu
 `, { mode: 0o700 });
   await command('upload', '--apply');
   await rm(join(dir, 'wrangler'));
+  await assert.rejects(command('verify'), { stderr: /Unexpected HTTP status or metadata/ });
+  for (const patch of [{ etag: '"changed"' }, { 'content-encoding': 'br' }, { vary: 'Origin' }]) {
+    override = patch;
+    await assert.rejects(command('upload', '--apply'), { stderr: /metadata differs/ });
+  }
+  override = undefined;
   for (const row of variants) {
     const bytes = await readFile(join(dir, 'wrangler.' + row.key.split('/').at(-1)));
     assert.equal(digest(bytes), row.sha256);
@@ -319,6 +343,9 @@ set -eu
   }
   await command('upload', '--apply');
   await command('verify');
+  override = { etag: normalized.headers.get('ETag') };
+  await assert.rejects(command('upload', '--apply'), { stderr: /Existing variant metadata differs/ });
+  override = undefined;
   await worker.bucket.put(variants[0].key, 'wrong');
   await assert.rejects(command('upload', '--apply'), { stderr: /Existing variant metadata differs/ });
 });

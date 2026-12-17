@@ -161,13 +161,20 @@ async function putWithWrangler(plan, row, scratch, values) {
     if (identity.status !== 200 || !metadataMatches(row.original, identity.headers) || !variesByEncoding(identity.headers)) {
       throw Error(`Publish identity bytes and deploy the negotiating Worker first: ${row.original.key}`);
     }
-    const current = await readPublic(plan.base, row.original.key, 'HEAD', 'gzip, identity;q=0');
-    if (current.status === 200) {
-      if (!metadataMatches(row, current.headers)) throw Error(`Existing variant metadata differs: ${row.key}`);
-      await verifyRow(plan.base, row, current.headers.get('ETag'));
+    const current = await readPublic(plan.base, row.original.key, 'HEAD', 'gzip');
+    if (current.status !== 200) throw Error(`Could not check the variant: ${row.key} (${current.status})`);
+    const etag = current.headers.get('ETag');
+    if (current.headers.has('Content-Encoding')) {
+      if (!metadataMatches(row, current.headers) || etag === identity.headers.get('ETag')) {
+        throw Error(`Existing variant metadata differs: ${row.key}`);
+      }
+      await verifyRow(plan.base, row, etag);
       return;
     }
-    if (current.status !== 406) throw Error(`Could not check the variant: ${row.key} (${current.status})`);
+    if (!metadataMatches(row.original, current.headers) || !variesByEncoding(current.headers) ||
+        etag !== identity.headers.get('ETag')) {
+      throw Error(`Identity fallback metadata differs: ${row.original.key}`);
+    }
   } else {
     const current = await readPublic(plan.base, row.key, 'HEAD');
     if (current.status === 200) {
