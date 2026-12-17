@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { assetReader, readBounded, resolveDistribution, sha256 } from '../../packages/juliaw/browser/src/assets.mjs';
 import { launchConfig, validateDescriptor, checkPackaging, JuliaError } from '../../packages/juliaw/browser/src/descriptor.mjs';
-import { edgeBase, objectKey } from '../../packages/juliaw/browser/src/edge-layout.mjs';
+import { edgeBase, objectKey, validateRelease } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 import { route, selection, assetBase } from '../../packages/juliaw/browser/src/site.mjs';
 import { singleRange } from '../../packages/juliaw/browser/src/range.mjs';
 import { modulePrefix } from '../../packages/juliaw/bin/julia-distribution.mjs';
@@ -47,6 +47,18 @@ test('installed selection pins mirrors, policies, and release names', () => {
   }
   assert.equal(route(path.replace('/0/online/', '/9/online/')), null);
   assert.equal(route(path.replace('/0/online/', '/0/any/')), null);
+});
+
+test('release metadata matches the catalogue and bounds each file', () => {
+  const { pin } = selection();
+  assert.equal(validateRelease(descriptor, pin), descriptor);
+  for (const field of ['name', 'version']) {
+    assert.throws(() => validateRelease(descriptor, { ...pin, [field]: 'other' }), /installed release/);
+  }
+  const large = structuredClone(descriptor);
+  large.files[0].size += 1 << 30;
+  large.totalBytes += 1 << 30;
+  assert.throws(() => validateRelease(large, pin), /file limit/);
 });
 
 test('mirrors reject credentials, redirects via paths, queries, and insecure non-loopback origins', () => {

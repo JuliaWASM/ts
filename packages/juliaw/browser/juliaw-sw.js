@@ -1,6 +1,6 @@
 import { readBounded, sha256 } from './src/assets.mjs';
-import { JuliaError, validateDescriptor } from './src/descriptor.mjs';
-import { objectKey } from './src/edge-layout.mjs';
+import { JuliaError } from './src/descriptor.mjs';
+import { objectKey, validateRelease } from './src/edge-layout.mjs';
 import { singleRange } from './src/range.mjs';
 import { namespace, protocol, revision, route, shellURLs, loadError } from './src/site.mjs';
 
@@ -90,10 +90,7 @@ async function verified(file, mirror, policy) {
 async function asset(request, { pin, mirror, assets, file }) {
   const descriptor = { size: pin.size, sha256: pin.sha256, key: pin.url, type: 'application/json' };
   const manifest = await verified(descriptor, mirror, assets);
-  const d = validateDescriptor(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifest.bytes)));
-  if (d.name !== pin.name || d.version !== pin.version || d.files.some((f) => f.size > 1 << 30)) {
-    throw loadError('contract', 'The descriptor does not match the installed release or exceeds the file limit.');
-  }
+  const d = validateRelease(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifest.bytes)), pin);
   const entry = d.files.find((f) => f.path === file);
   if (file !== 'distribution.json' && !entry) return new Response(null, { status: 404 });
   const record = entry ? { ...entry, ...objectKey(entry) } : descriptor;

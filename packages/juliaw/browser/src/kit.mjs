@@ -1,6 +1,6 @@
 import { createJulia, probe, JuliaError } from './session.mjs';
-import { checkPackaging, validateDescriptor } from './descriptor.mjs';
-import { objectKey } from './edge-layout.mjs';
+import { checkPackaging } from './descriptor.mjs';
+import { objectKey, validateRelease } from './edge-layout.mjs';
 import { assetReader, checkKitResponse, readBounded, sha256 } from './assets.mjs';
 
 const loadError = (code, message) => new JuliaError(code, message, { stage: 'load' });
@@ -166,7 +166,7 @@ export async function prepareDistribution(options = {}) {
     const worker = new URL('src/worker.mjs', scope).href;
     const path = url ? 'distribution.json' : selected.pin.url;
     const pin = Object.freeze({ size: selected.pin.size, sha256: selected.pin.sha256, url: new URL(path, base).href });
-    const descriptor = deepFreeze(validateDescriptor(await metadata(base, path, pin, cache, signal)));
+    const descriptor = deepFreeze(validateRelease(await metadata(base, path, pin, cache, signal), selected.pin));
     const support = await probe(descriptor, { mirror: base, worker, signal });
     if (!support.supported) throw new JuliaError('unsupported', support.message, { stage: 'probe', missing: support.missing });
 

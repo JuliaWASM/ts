@@ -1,4 +1,4 @@
-import { mirrorBase, isRelativePath, JuliaError } from './descriptor.mjs';
+import { validateDescriptor, mirrorBase, isRelativePath, JuliaError } from './descriptor.mjs';
 
 const formats = {
   code: 'wasm', data: 'wasm', files: 'wasm', packaging: 'json', manifest: 'json', startup: 'jl', notice: 'html',
@@ -29,6 +29,14 @@ export function descriptorKey(pin) {
     throw new JuliaError('contract', 'Invalid release identity.', { stage: 'verify' });
   }
   return `v1/releases/${pin.name}/${pin.version}/${pin.sha256}/distribution.json`;
+}
+
+export function validateRelease(value, pin) {
+  const descriptor = validateDescriptor(value);
+  if (descriptor.name !== pin.name || descriptor.version !== pin.version || descriptor.files.some(file => file.size > 1 << 30)) {
+    throw new JuliaError('contract', 'The descriptor does not match the installed release or exceeds the file limit.', { stage: 'load' });
+  }
+  return descriptor;
 }
 
 export function objectKey(file) {
