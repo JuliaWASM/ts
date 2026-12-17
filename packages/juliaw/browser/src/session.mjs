@@ -57,16 +57,15 @@ function wireSpec(spec, sources) {
 function makeWorker(option) {
   if (typeof option === 'function') return option();
   const url = new URL(option ?? workerURL, baseURL());
-  try {
-    return new Worker(url, { type: 'module', name: 'julia' });
-  } catch (error) {
-    // A cross-origin script (a CDN) cannot be a worker directly.
-    if (error?.name !== 'SecurityError') throw error;
-    const source = `import(${JSON.stringify(url.href)}).catch(e => postMessage({type:'crash', error:{code:'worker', stage:'load', message:String(e)}}));`;
-    const blob = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
-    try { return new Worker(blob, { type: 'module', name: 'julia' }); }
-    finally { setTimeout(() => URL.revokeObjectURL(blob), 0); }
+  const options = { type: 'module', name: 'julia' };
+  if (!/^https?:$/.test(url.protocol) || url.origin === globalThis.location?.origin) {
+    return new Worker(url, options);
   }
+  // Static imports install the message handler before the first boot or probe event.
+  const source = `import ${JSON.stringify(url.href)};`;
+  const blob = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  try { return new Worker(blob, options); }
+  finally { setTimeout(() => URL.revokeObjectURL(blob), 0); }
 }
 
 function workerFailure(event, stage) {
