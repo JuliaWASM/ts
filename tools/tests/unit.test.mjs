@@ -10,6 +10,7 @@ import { route, selection, assetBase } from '../../packages/juliaw/browser/src/s
 import { singleRange } from '../../packages/juliaw/browser/src/range.mjs';
 import { modulePrefix } from '../../packages/juliaw/bin/julia-distribution.mjs';
 import { planRelease } from '../edge/plan.mjs';
+import { listen } from '../serve.mjs';
 import { createJulia } from '../../packages/juliaw/browser/src/session.mjs';
 import { delivery, prepareDistribution } from '../../packages/juliaw/browser/src/kit.mjs';
 
@@ -122,27 +123,28 @@ test('direct assets fall back across mirrors and independently verify bytes', as
   await assert.rejects(bad.bytes(file.path), { code: 'integrity' });
 });
 
-test('only release sources reject redirects and partial responses with the right digest', async () => {
+test('only release sources reject redirects and partial responses with the right digest', async t => {
   const data = new Uint8Array([0]);
   const sha = await sha256(data);
+  const server = await listen(async (req, res) => {
+    const mode = req.url.split('/')[1];
+    if (mode === 'redirect') return res.writeHead(302, { Location: '/complete' }).end();
+    if (mode === 'partial') res.writeHead(206, { 'Content-Range': 'bytes 0-0/1' });
+    res.end(mode === 'corrupt' ? new Uint8Array([1]) : mode === 'short' ? undefined : data);
+  });
+  t.after(() => server.close());
   for (const [kind, path] of [['base', `v1/releases/test/1/${sha}/distribution.json`], ['hook', `v1/sha256/${sha}.wasm`]]) {
     const file = { path, size: 1, sha256: sha };
     for (const release of [false, true]) {
-      for (const transport of ['redirect', 'partial', 'corrupt']) {
-        const source = kind === 'base' ? { kind, url: base } : { kind, index: 0 };
-        if (release) source.release = true;
+      for (const mode of ['complete', 'redirect', 'partial', 'corrupt', 'short']) {
+        const url = server.url + mode + '/';
+        const source = kind === 'base' ? { kind, url, release } : { kind, index: 0, release };
         const assets = assetReader({ descriptor: { files: [file] }, sources: [source],
-          resolve: () => ({ url: base + path }),
-          fetch(url, init) {
-            assert.equal(init.redirect, release ? 'error' : 'follow');
-            if (transport === 'redirect' && init.redirect === 'error') throw Error('redirect blocked');
-            return new Response(transport === 'corrupt' ? new Uint8Array([1]) : data,
-              { status: transport === 'partial' ? 206 : 200 });
-          }, progress() {} });
-        if (transport === 'corrupt') await assert.rejects(assets.bytes(path), { code: 'integrity' });
-        else if (release) await assert.rejects(assets.bytes(path),
-          transport === 'partial' ? /received HTTP 206/ : /redirect blocked/);
-        else assert.deepEqual(await assets.bytes(path), data);
+          resolve: () => ({ url: url + path }), fetch, progress() {} });
+        const bytes = assets.bytes(path);
+        if (mode === 'corrupt' || mode === 'short') await assert.rejects(bytes, { code: 'integrity' });
+        else if (release && mode !== 'complete') await assert.rejects(bytes, { code: 'network' });
+        else assert.deepEqual(await bytes, data);
       }
     }
   }
