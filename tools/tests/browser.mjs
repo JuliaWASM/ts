@@ -4,16 +4,18 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs, promisify } from 'node:util';
 import { execFile } from 'node:child_process';
-import { planRelease } from '../edge/plan.mjs';
+import { planRelease, planVariants } from '../edge/plan.mjs';
 import { serveExamples, serveMirror } from '../serve.mjs';
 import { launch } from './driver.mjs';
 import { serveWorkerMirrors } from './worker-fixture.mjs';
 
 const { values } = parseArgs({ options: {
-  stage: { type: 'string' }, xterm: { type: 'string' }, miniflare: { type: 'string' },
+  'compressed-only': { type: 'boolean' }, stage: { type: 'string' }, xterm: { type: 'string' }, miniflare: { type: 'string' },
   chromium: { type: 'string' }, firefox: { type: 'string' }, 'offline-only': { type: 'boolean' },
 } });
-if (!values.stage || !values.xterm || (!values.chromium && !values.firefox)) {
+const compressed = values['compressed-only'];
+if (compressed && (!values.miniflare || values['offline-only'])) throw Error('Use --compressed-only with --miniflare.');
+if (!values.stage || (!compressed && !values.xterm) || (!values.chromium && !values.firefox)) {
   throw Error('Provide --stage DIR --xterm DIR and at least one of --chromium EXE or --firefox EXE.');
 }
 const exec = promisify(execFile);
@@ -103,6 +105,7 @@ async function run(engine) {
     const profile = join(scratch, 'profile');
     await mkdir(profile);
     browser = await launch(engine, values[engine], profile);
+    const cdp = compressed && await browser.monitorWorker?.(mirror.url);
     const production = app.url + 'production/';
     const productionWidget = production + 'repl.html';
 
@@ -117,6 +120,22 @@ async function run(engine) {
         .reduce((bytes, row) => bytes + (coldKeys.has(row.key) ? row.size : 0), 0);
       console.log(engine, 'production tag and CSP printed 2;', coldGets.length, 'mirror GETs for', coldBytes, 'bytes');
 
+      if (compressed) {
+        const wire = coldGets.reduce((n, r) => n + r.bytes, 0);
+        const gzip = coldGets.filter(r => r.encoding === 'gzip');
+        const { downloaded, cached } = await browser.eval(async () => (await window.juliaw).session.boot());
+        assert.equal(downloaded + cached, coldBytes - plan.descriptors[0].size);
+        assert(gzip.length > 0);
+        const sizes = new Map(plan.variants.map(row => [row.original.key, row.size]));
+        assert.equal(wire, [...plan.objects, ...plan.descriptors].reduce((n, row) =>
+          n + (coldKeys.has(row.key) ? sizes.get(row.key) ?? row.size : 0), 0));
+        console.log(engine, 'encoded mirror bodies', wire, 'gzip responses', gzip.length, cdp ?? '');
+        if (cdp) {
+          assert.equal(cdp.requests, coldGets.length);
+          assert(cdp.encodedDataLength >= wire && cdp.encodedDataLength < coldBytes);
+        }
+      }
+
       await stopSession(browser);
       const warmRequests = mirror.requests.length;
       await browser.reload();
@@ -125,6 +144,17 @@ async function run(engine) {
       console.log(engine, 'warm production reload printed 2 with zero mirror requests');
 
       await stopSession(browser);
+      if (compressed) {
+        const carrier = plan.variants.find(row => row.type === 'application/wasm');
+        const result = await browser.eval(async url => {
+          const response = await fetch(url);
+          await WebAssembly.compileStreaming(response);
+          return [response.headers.get('Content-Type'), response.headers.get('Content-Encoding')];
+        }, mirror.url + carrier.original.key);
+        assert.deepEqual(result, ['application/wasm', 'gzip']);
+        console.log(engine, 'compileStreaming accepted a gzip carrier');
+        return;
+      }
       await browser.visit(app.url + 'plain/');
       const cold = await poll(browser, visible, 'plain');
       assert.equal(cold.isolated, false);
@@ -334,4 +364,10 @@ async function run(engine) {
   }
 }
 
-for (const engine of ['chromium', 'firefox']) if (values[engine]) await run(engine);
+const variants = compressed && await mkdtemp(join(tmpdir(), 'juliaw-variants-'));
+try {
+  if (compressed) plan.variants = (await planVariants(plan, variants)).variants;
+  for (const engine of ['chromium', 'firefox']) if (values[engine]) await run(engine);
+} finally {
+  if (variants) await rm(variants, { recursive: true, force: true });
+}

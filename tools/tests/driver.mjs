@@ -16,6 +16,28 @@ async function chromium(executablePath, profile) {
   });
   const page = browser.pages()[0];
   return {
+    async monitorWorker(origin) {
+      const session = await browser.browser().newBrowserCDPSession();
+      const tracked = new Set();
+      const result = { requests: 0, encodedDataLength: 0 };
+      session.on('Target.targetCreated', async ({ targetInfo: { targetId, type } }) => {
+        if (type !== 'service_worker') return;
+        const { sessionId } = await session.send('Target.attachToTarget', { targetId, flatten: false });
+        await session.send('Target.sendMessageToTarget', {
+          sessionId, message: JSON.stringify({ id: 1, method: 'Network.enable' }),
+        });
+      });
+      session.on('Target.receivedMessageFromTarget', ({ message }) => {
+        const { method, params } = JSON.parse(message);
+        if (method === 'Network.requestWillBeSent' && params.request.url.startsWith(origin)) tracked.add(params.requestId);
+        if (method === 'Network.loadingFinished' && tracked.delete(params.requestId)) {
+          result.requests++;
+          result.encodedDataLength += params.encodedDataLength;
+        }
+      });
+      await session.send('Target.setDiscoverTargets', { discover: true });
+      return result;
+    },
     visit: (url) => page.goto(url),
     reload: () => page.reload(),
     eval: (fn, arg) => page.evaluate(fn, arg),
