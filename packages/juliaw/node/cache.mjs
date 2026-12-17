@@ -50,6 +50,10 @@ async function download(url, path, record, signal, retry = false) {
   const range = `bytes ${offset}-${size - 1}/${size}`;
   if (response.status !== 200 && !(resume && offset && response.headers.get('content-range') === range)) {
     await response.body?.cancel();
+    if (offset && (response.status === 416 || resume)) {
+      await rm(part, { force: true });
+      return download(url, path, record, signal, true);
+    }
     throw Error(resume ? 'invalid Content-Range' : `HTTP ${response.status}`);
   }
 

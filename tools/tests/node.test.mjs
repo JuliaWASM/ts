@@ -115,6 +115,19 @@ test('a server ignoring Range replaces the prefix, a corrupt prefix triggers a c
   }
 });
 
+test('retries once from zero if a mirror rejects or misreports the range', async (t) => {
+  for (const status of [416, 206]) {
+    const { get, path, requests } = await fixture(t, (req, res) => {
+      if (req.headers.range) res.writeHead(status, { 'Content-Range': 'bytes 1-7/8' }).end();
+      else res.end(data);
+    });
+    await writeFile(path + '.part', 'ab');
+    assert.deepEqual(await get(), data);
+    assert.deepEqual(requests, ['bytes=2-', undefined]);
+    await assert.rejects(readFile(path + '.part'), { code: 'ENOENT' });
+  }
+});
+
 test('rejects bad status, redirects, false ranges, excess bytes and wrong hashes before publication', async (t) => {
   for (const [reply, message] of [
     [(res) => res.writeHead(404).end(), /HTTP 404/],
