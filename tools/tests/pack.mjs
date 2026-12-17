@@ -16,6 +16,9 @@ try {
   const common = ['LICENSE.md', 'README.md', 'package.json'];
   const expected = [
     [...common, 'NOTICE.md', 'PROTOCOL.md', 'bin/julia-distribution.mjs',
+      'bin/juliaw.mjs', 'node/cache.mjs', 'node/launch.mjs',
+      ...['HOST.json', 'LICENSE.md', 'image-data-node.mjs', 'image-data.mjs', 'instance.mjs', 'julia.mjs',
+        'kernel.mjs', 'launcher.sh', 'node.mjs', 'run.mjs', 'seed-inputs.mjs', 'wasi.mjs'].map((file) => 'node/host/' + file),
       ...kitFiles.map((file) => 'browser/' + file),
       ...['HOST.json', 'LICENSE.md', 'wasm-host.json'].map((file) => 'browser/host/' + file),
       ...['index.d.ts', 'descriptor.d.ts', 'osc.d.ts', 'script.d.ts', 'script.mjs'].map((file) => 'browser/src/' + file),
@@ -23,7 +26,7 @@ try {
     [...common, 'src/index.mjs', 'src/index.d.ts'],
   ];
   for (const [i, info] of builds.entries()) {
-    assert.equal(info.version, '0.2.0');
+    assert.equal(info.version, '0.2.1');
     assert.deepEqual(info.files.map(({ path }) => path).sort(), expected[i].sort());
     assert(info.files.every(({ size }) => size < 1_000_000));
     const { stdout: manifest } = await exec('tar', ['-Oxf', join(temp, info.filename), 'package/package.json']);
@@ -41,6 +44,7 @@ try {
     assert.deepEqual(pkg.publishConfig, { access: 'public' });
     assert.equal(pkg.private, undefined);
     assert.equal(pkg.scripts?.postinstall, undefined);
+    if (i === 0) assert.deepEqual(pkg.bin, { juliaw: 'bin/juliaw.mjs', 'julia-distribution': 'bin/julia-distribution.mjs' });
     if (i === 1) assert.equal(pkg.peerDependencies['@julialang/juliaw'], builds[0].version);
     console.log(`${info.name} ${info.version}: ${info.files.length} files, ${(await readFile(join(temp, info.filename))).length} archive bytes`);
   }
