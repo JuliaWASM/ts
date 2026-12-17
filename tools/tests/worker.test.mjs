@@ -165,12 +165,35 @@ test('gzip and identity have independent validators, lengths and cache entries',
   const request = (encoding, method = 'GET', headers = {}) => fetch(worker.url + key, {
     method, headers: { 'Accept-Encoding': encoding, ...headers },
   });
-  async function rawGet(encoding, headers = {}) {
+  async function rawGet(encoding, headers = {}, path = key) {
     const response = await new Promise((resolve, reject) => {
-      get(worker.url + key, { headers: { 'Accept-Encoding': encoding, ...headers } }, resolve).on('error', reject);
+      get(worker.url + path, { headers: { 'Accept-Encoding': encoding, ...headers } }, resolve).on('error', reject);
     });
     return { status: response.statusCode, headers: new Headers(response.headers), body: await buffer(response) };
   }
+  await t.test('direct gzip ignores identity exclusions and cannot seed the negotiated cache', async () => {
+    const original = 'v1/sha256/' + 'b'.repeat(64) + '.wasm';
+    const path = original + '.gz';
+    const encoding = 'gzip, identity;q=0';
+    const head = () => fetch(worker.url + path, { method: 'HEAD', headers: { 'Accept-Encoding': encoding } });
+    const range = { Range: 'bytes=1-3' };
+    await worker.bucket.put(original, plain);
+    assert.equal((await head()).status, 404);
+    assert.equal((await rawGet(encoding, {}, path)).status, 404);
+    assert.equal((await rawGet(encoding, range, path)).status, 404);
+    await worker.bucket.put(path, zipped);
+    assert.equal((await head()).status, 200);
+    const partial = await rawGet(encoding, range, path);
+    assert.equal(partial.status, 206);
+    assert.deepEqual(partial.body, zipped.subarray(1, 4));
+    const full = await rawGet(encoding, {}, path);
+    assert.equal(full.status, 200);
+    assert.equal(full.headers.get('Content-Encoding'), null);
+    assert.deepEqual(full.body, zipped);
+    await worker.bucket.delete(path);
+    assert.deepEqual((await rawGet('gzip', {}, original)).body, plain);
+    assert.deepEqual((await rawGet('identity', {}, path)).body, zipped);
+  });
   await worker.bucket.put(key, plain);
   const fallback = await request('gzip');
   assert.equal(fallback.headers.get('Vary'), 'Accept-Encoding');

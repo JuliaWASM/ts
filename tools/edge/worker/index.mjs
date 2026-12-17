@@ -17,7 +17,7 @@ function publicRoute(path, additional = '') {
   if (group === 'sha256' && name && version === undefined) {
     const [sha, ext, suffix, ...rest] = name.split('.');
     if (rest.length || !validSHA(sha) || !Object.hasOwn(objectTypes, ext)) return null;
-    if (suffix === 'gz') return { type: 'application/gzip', policy: immutable };
+    if (suffix === 'gz') return { type: 'application/gzip', policy: immutable, directGzip: true };
     if (suffix === undefined) return { type: objectTypes[ext], policy: immutable, variants: true };
   }
   if (!validName(name) || !(Object.hasOwn(catalogue, name) && catalogue[name].status === 'available' ||
@@ -147,6 +147,7 @@ export default {
     const key = url.pathname.slice(1);
     try {
       if (request.method === 'OPTIONS') return empty(await DIST.head(key) ? 204 : 404);
+      if (route.directGzip) return await serve(request, DIST, key, route, ctx) ?? empty(404);
       const { preferGzip, identity } = negotiate(request);
       if (route.variants && preferGzip && !request.headers.has('Range')) {
         const response = await serve(request, DIST, key + '.gz', route, ctx, true);
