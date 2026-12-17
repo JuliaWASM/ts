@@ -1,6 +1,8 @@
 # Build a browser distribution from a locked project
 
-Start at the root of this checkout. Substitute a trusted directory containing `Project.toml` and a v2 `Manifest.toml` for [example](example/Project.toml). The example contains Example, JSON3 and DataFrames. Keep its [LocalPreferences.toml](example/LocalPreferences.toml) alongside the two input files. The default command bakes the direct dependencies into Julia's system image. Budget several hours for a first build.
+**Before you start** — The measured Example, JSON3 and DataFrames bake used a [custom Node 24 with a higher memory limit](#node-used-for-the-application-bake) and [cached inputs including five repacked archives](#network-and-caches). The full cold download path, this bake on stock Node and x86_64 are untested. With a matching installed JIT, [source mode](#reuse-a-build) skips the bake and loads packages in the browser.
+
+Start at the root of this checkout. Substitute a trusted directory containing `Project.toml` and a v2 `Manifest.toml` for [example](example/Project.toml). The example contains Example, JSON3 and DataFrames. Keep its [LocalPreferences.toml](example/LocalPreferences.toml) alongside the two input files. The default command bakes the direct dependencies into Julia's system image. Budget several hours for a first build. Use the higher-limit executable as `node` below to give the bake the same memory ceiling.
 
 ```sh
 node tools/build-distribution/build.mjs tools/build-distribution/example \
@@ -37,17 +39,21 @@ node "$tool" ./project --workdir "$work" --only resolve
 node "$tool" ./project --workdir "$work"
 ```
 
-`--only resolve` runs native Pkg.resolve with the selected depot and writes `./project/Manifest.toml`. It refuses an existing lockfile. Resolution can download packages, run package build scripts and change package versions. Review and commit the new lockfile. Ordinary builds instantiate the supplied lockfile in a temporary directory, reject changes and keep the original files untouched. A failed stdlib check leaves the workdir available for a corrected input.
+`--only resolve` runs native Pkg.resolve with the selected depot and writes `./project/Manifest.toml`. It refuses an existing lockfile. Resolution can download packages, run package build scripts and change package versions. Review and commit the new lockfile. Ordinary builds instantiate the supplied lockfile in a temporary directory, reject changes and keep the original files untouched. A failed first stdlib check leaves the workdir available for a corrected input.
 
 ## Build host
 
 Use 64-bit GNU/Linux with Git, curl, GNU tar and coreutils, bash, util-linux, GNU Make ≥4.3, GCC/G++, gfortran, Perl, Python ≥3.11, CMake ≥3.23, Ninja and the [Julia build prerequisites](https://github.com/pankgeorg/julia/blob/9eceee8f8fdeb61f3dc6cb905e7703e265bc8022/doc/src/devdocs/build/build.md). Use Node 24 with JSPI, Memory64 and Table64. The reference host used Node 24.22.1 on aarch64. The x86_64 glibc downloads are pinned but untested. No npm install is needed. Check namespace support with `unshare --user --map-current-user --net true`.
 
-**Estimate** — Use four CPUs, at least 32 GiB RAM and 65 GiB free for a cold build. Keep 10+ GiB scratch available during image generation. Use a writable, executable filesystem with hard links and a work path without spaces. The tool uses `make -j4`. Stock Node caps a wasm64 guest at 16 GiB. If stage 5 runs out of memory, reduce the project or workload, or run the driver with a higher-limit Node and enough RAM. The producer configuration omits its memory maximum. The browser still has its own limits.
+**Estimate** — Use four CPUs, at least 32 GiB RAM and 65 GiB free for a cold build. Keep 10+ GiB scratch available during image generation. See [per-step checks](#disk-and-ram-checks). Use a writable, executable filesystem with hard links and a work path without spaces. The tool uses `make -j4`. Stock Node caps a wasm64 guest at 16 GiB. If stage 5 runs out of memory, reduce the project or workload, or run the driver with a higher-limit Node and enough RAM. The producer configuration omits its memory maximum. The browser still has its own limits.
 
 ## Steps and reuse
 
-[build.mjs](build.mjs) runs these functions in order. Pass `--only STEP` for one or `--from STEP` to continue through the remaining steps. Repeat project and option arguments. `--only clone`, `--only toolchain`, `--only native`, `--only sdk` and `--only wasm` can run without a project. Earlier step outputs must exist. After an interrupted build, rerun with the same workdir. Make reuses completed targets. Image and distribution steps publish directories by rename. Use a fresh workdir for changed inputs or pins. Treat published directories as immutable and keep the original depot and tool paths stable.
+[build.mjs](build.mjs) runs these functions in order. Pass `--only STEP` for one or `--from STEP` to continue through the remaining steps. Repeat project and option arguments. `--only clone`, `--only toolchain`, `--only native`, `--only sdk` and `--only wasm` can run without a project. Earlier step outputs must exist. After an interrupted build, rerun with the same workdir. Make reuses completed targets. Image and distribution steps publish directories by rename. Use a dedicated workdir that you own. Keep managed paths free of symlinks to other work and keep inputs, the depot and tool paths stable. Use one writer per workdir.
+
+**Resuming a project** — The driver records hashes of the TOMLs, patches in application order and optional precompile, workload and notice files, plus the release identity, Julia pin, mode and prefix path in `inputs.json`. It checks the staged project and the image's embedded TOMLs, including whether preferences are present. The image, pack, build and mirror steps each save a `STEP.receipt.json` beside their output, binding the SHA-256 of that record to a digest of the output tree. Replays reread those files before using them. A local receipt detects accidental changes. It assumes a trusted workdir.
+
+If inputs changed, a receipt is missing (including workdirs from older versions), or an output was interrupted between publication and recording, use a fresh workdir and [reuse the installed tools](#reuse-a-build). Keep the complete sequence of outputs when resuming. For example, to continue packaging, repeat the original project and flags with `--from pack`. A standalone `--only upload` without a project checks the staged project and locked receipts. Supply the original project and flags to compare external inputs too.
 
 | Step | Inputs and output below the workdir | Scale on four jobs |
 |---|---|---|
@@ -67,13 +73,99 @@ Use 64-bit GNU/Linux with Git, curl, GNU tar and coreutils, bash, util-linux, GN
 
 **Measured** on aarch64 Linux using the steps individually with `--only`, four CPUs and a 22 GiB memory limit. GNU time reported peak process RSS of 3.96 GiB for native, 12.49 GiB for wasm and 10.24 GiB for image. The wasm build reached the memory limit including filesystem cache. Scratch sampled every 30 seconds reached 26.57 GB during bootstrap. The installed tools worked after removing the intermediate jit and lean builds. The project bake then used about 5 GB of additional scratch at the highest sample. Keep the larger free-space margin above.
 
-**Measured** with public GitHub clones, cached host tools and a prefilled source cache. The test used the pinned JLL trees from Julia package storage for four native dependencies, and a locally packaged curl 8.24.0 release tag for the target. Stock Node 24.22.1 ran the bootstrap. The application bake used Node 24.22.1 with a higher V8 memory64 limit. Cold dependency downloads, stock Node for this application bake and x86_64 remain untested. The defaults use Julia's regular download recipes.
+The table reports the earlier baked run before output receipts. A separate packaging check with receipts used an existing REPL split image and a stub producer. It verified 32 files (709,208,155 bytes) in 10.76 s from pack through mirror. A repeated `--from pack` took 5.20 s including rereading retained outputs. Changing only Manifest.toml stopped the replay before packing.
 
 **Measured** with the one-tag kit in loopback Chromium 153. The installed verifier reported all direct dependencies resident. Before the first import, `Base.in_sysimage` and `Base.maybe_root_module` confirmed all three packages. The first `using DataFrames` took 20.3–20.4 ms in two traced runs. Julia recorded zero source includes through `DataFrame(a=1:3)`. The result was a three-row Int64 column. The JIT can still compile new specializations. The verified descriptor lists 14 files totaling 700,044,168 bytes. Before distribution, review the project notices and the warning about Parsers calling `Base.PCRE.PCRE_LIB`.
 
-### Reuse a build
+## Disk and RAM checks
 
-A second project can use the tools in the first workdir, with the original build paths still present.
+[The preflight](resources.mjs) prints required and available GiB just before the selected work. These are **estimates** for the example, with disk measured as additional free space. They are floors for starting a step. Larger projects can exceed them.
+
+| Step | Disk GiB | RAM GiB |
+|---|---:|---:|
+| Fetch sources / extract toolchain | 1 / 4 | 0.5 / 1 |
+| Native build | 6 | 8 |
+| Resolve or instantiate | 0.5 | 1 |
+| SDK | 3 | 2 |
+| WASI build | 28 | 16 |
+| Bake / source mode | 10 / 2 | 14 / 2 |
+| Pack | 1 | 2 |
+| Build or mirror | 0.1 | 1 |
+| Verify or plan upload | 0 | 1 |
+
+A workload adds the size of the application tools to the disk check. Patches add the size of the depot's packages directory. The driver uses available blocks on the work filesystem and sets `TMPDIR` there. An explicit `--depot` gets its own check. On Linux it considers host `MemAvailable`, the process limit and visible cgroup v2 limits including ancestors, allowing for reclaimable inactive file cache. Where those counters are unavailable it uses Node's memory estimate. Concurrent work, quotas and guest limits can still cause failures. Free space, put a fresh `--workdir` on a larger disk or raise the job's RAM limit. Installed prefixes skip the corresponding build checks. Use `--from` to skip earlier Make steps, which can still rebuild targets.
+
+## Node used for the application bake
+
+**Measured** on aarch64 with stock Node v24.22.1 for bootstrap and a custom build of the same version for the application image. Stock V8 refuses a wasm64 maximum above 262,144 pages (16 GiB) and cannot grow an unbounded memory past that point. A separate 24 GiB Julia allocation test hit `OutOfMemoryError()` on stock Node. We did not test this example bake on stock Node. Its peak RSS does not establish its maximum guest address. The DataFrames `llvmcall` error below came from a workload and has a separate workaround.
+
+To reproduce the higher limit, use a separate build directory, GCC 13.3.0, Python 3, Ninja and the [Node build prerequisites](https://github.com/nodejs/node/blob/v24.22.1/BUILDING.md). The following edits are the two changes to V8's page limits in the measured build. This custom runtime exceeds the standard WebAssembly JS API limit. Use it only for trusted build inputs.
+
+```sh
+set -eu
+curl -fLO https://nodejs.org/dist/v24.22.1/node-v24.22.1.tar.xz
+echo '4f5379796280cdaeb0c2f358fd04b6a16cc4fb7dfa83b5a8c91a9d963b435231  node-v24.22.1.tar.xz' | sha256sum -c -
+tar -xf node-v24.22.1.tar.xz
+cd node-v24.22.1
+python3 - <<'PY'
+from pathlib import Path
+path = Path('deps/v8/src/wasm/wasm-limits.h')
+text = path.read_text()
+for name in ['kSpecMaxMemory64Pages', 'kV8MaxWasmMemory64Pages']:
+    start = text.index('constexpr size_t ' + name + ' =')
+    end = text.index('\n', text.index(';', start))
+    old = text[start:end]
+    assert old.count("262'144") == 1
+    text = text[:start] + old.replace("262'144", "2'097'152").replace('16 G', '128 G').replace('16GB', '128GB') + text[end:]
+path.write_text(text)
+PY
+python3 configure.py --ninja
+ninja -C out/Release -j4 node
+bake_node="$PWD/out/Release/node"
+```
+
+The measured Node build took 6,856 s on four CPUs, with an 8.02 GB scope peak. No runtime flag raises stock V8's cap. The driver sets the producer's `WASI_MAX_MEMORY=0` and `WASI_STACK_SIZE=33554432`. The pinned launcher normally supplies `--stack-size=20480 --wasm-stack-switching-stack-size=20480`, reducing both if the host stack limit requires it. The measured bake passed no extra Node flags or GC hints. The 128 GiB limit is an upper bound, independent of available RAM. The browser module keeps its 16 GiB maximum.
+
+Back in the checkout, keep the same shell and use the custom executable for the driver. To use stock Node for the earlier steps as measured, run the following in a fresh workdir.
+
+```sh
+tool=tools/build-distribution/build.mjs
+project=tools/build-distribution/example
+work=/var/tmp/my-julia
+for step in clone toolchain native packages sdk wasm
+do
+  node "$tool" "$project" --workdir "$work" --only "$step" || exit 1
+done
+"$bake_node" "$tool" "$project" --workdir "$work" --only image &&
+  node "$tool" "$project" --workdir "$work" --from pack
+```
+
+## Network and caches
+
+**Source** — These are the download origins in this checkout and the [pinned Julia recipes](https://github.com/pankgeorg/julia/tree/9eceee8f8fdeb61f3dc6cb905e7703e265bc8022/deps). A cold run has no recorded network trace. Redirects, Git settings, package servers and project code can add hosts. For restricted networks, populate caches first and enforce isolation externally.
+
+| Step | Where requests can go |
+|---|---|
+| Prerequisites and clone | Obtain this checkout and the 12 [pinned repositories](pins.json) from `github.com`. The optional Node build above uses `nodejs.org`. System tools come from your OS repositories. |
+| Toolchain | GitHub release assets on `github.com` with redirects such as `release-assets.githubusercontent.com` or `objects.githubusercontent.com`. The driver follows redirects, verifies SHA-512 and extracts the four archives for your host. |
+| Native, SDK and WASI | Julia's [jldownload](https://github.com/pankgeorg/julia/blob/9eceee8f8fdeb61f3dc6cb905e7703e265bc8022/deps/tools/jldownload) tries `cache.julialang.org` first, follows redirects including cache object storage such as `*.amazonaws.com`, then falls back to the original URL. JLL binaries, metadata, sources and stdlibs use GitHub releases, `raw.githubusercontent.com`, `api.github.com` and `codeload.github.com`. The WASI fork checkouts use local Git URLs from the clone step. |
+| Make source downloads | The recipes also reference `curl.haxx.se` for CA certificates, `curl.se` for curl, `gmplib.org` for GMP, `www.mpfr.org` for MPFR and `www.openssl.org` for OpenSSL. The separate LAPACK fallback references `www.netlib.org`. The documentation target also references `www.unicode.org` for Unicode data. Which URLs are reached depends on cache hits, binary availability and selected targets. |
+| Resolve and packages | Native Pkg uses `JULIA_PKG_SERVER` (normally `pkg.julialang.org`, regional `*.pkg.julialang.org` and storage such as `storage.julialang.net`). It can fetch Git URLs from the registry or manifest, repository archives and URLs in Artifacts.toml. Resolve can run build scripts with your permissions and network access. The [instantiate step](instantiate.jl) disables registry updates, package builds and auto-precompilation. |
+| Image through mirror | Local files. The image tool isolates guest runs with Linux network namespaces. Treat every input as trusted code. The local key listing needs no network. Approved publication is separate and uses the [edge runbook](../../docs/R2.md), Cloudflare services and the specified mirror. |
+
+**Measured, with cached inputs** — Only the Git fetch, selected archive downloads and package preparation exercised public endpoints. The offline build had these inputs.
+
+* The aarch64 cross-tools were preinstalled at 23.1.4+2. The test copied the tools and reused headers and shared libraries, leaving the SDK to build its own builtins. For a new host, let `--only toolchain` populate `downloads/` and extract into `toolchain/`. Reusing an existing toolchain checks versions only.
+* Julia's `sources/julia/deps/srccache/` and stdlib metadata were prefilled. The missing Pkg, LinearAlgebra and SparseArrays tarballs came from GitHub codeload and passed Julia's checksums. Host build caches under `deps/host/srccache/` received libuv and utf8proc archives after configuration. Normally Make fetches these using the pinned `.version` files.
+* Native libLLVM and LLD 23.1.4+3, CompilerSupportLibraries 1.5.8+0 and LibCURL 8.24.0+0 came from `https://storage.julialang.net/artifact/TREE`. Their aarch64 tree IDs, respectively, were `52203234bd0483ae4f69d79c38475601ee489a99`, `ca196873e437de8d67de3fd50cb5283f1d8d053c`, `3cd2fb12f766ee959993b19d1c546f9b1e3aa868` and `843f72dc4fc848d65a34e836a36fe19f73ba4030`. The run checked extracted trees against each tagged JuliaBinaryWrappers Artifacts.toml. The storage archives have different bytes from the release assets. A temporary checksum wrapper verified their local SHA-512 digests and the locally packed curl below. The driver uses the original Julia checksums.
+* Target curl came from [curl-8_24_0](https://github.com/curl/curl/tree/e84766b621302deca6061aa5687a24e73bfaabbe), using `sh scripts/maketgz 8.24.0 only`, `autoreconf -fi` and a locally hashed tar.bz2. For a normal build, let Make fetch the original [curl archive](https://curl.se/download/curl-8.24.0.tar.bz2) and the four GitHub JLL release assets selected by [bb-install.mk](https://github.com/pankgeorg/julia/blob/9eceee8f8fdeb61f3dc6cb905e7703e265bc8022/deps/tools/bb-install.mk). Keep Julia's checksum checks enabled. A repacked archive cannot substitute directly for the original.
+* Resolution used a cached General registry snapshot (tree `1800368aba5ee82bb6fef6749bed7b508f17a32e`) and a depot populated from local matching trees and package storage. A new resolve against today's registry may pick different versions. For the example, keep the checked-in Manifest and run `--only packages` online with the pinned native build to populate the depot.
+
+For offline work, keep the complete depot including registries, packages and target artifacts. Pass `--depot DIR` and set `JULIA_PKG_OFFLINE=true`. A package depot alone cannot supply Make downloads or Git repositories. Use the [installed tools](#reuse-a-build) with `--mirrors DIR` pointing to the earlier `sources/`, or retain all build caches. A missing tree or artifact must be fetched before retrying offline.
+
+## Reuse a build
+
+A second project can use the tools in the first workdir, with the original build paths still present. Use the same Node build as for the original bake.
 
 ```sh
 old=/var/tmp/my-julia
@@ -98,7 +190,7 @@ DataFrames 1.8.3 runs `rand(20, 2)` during precompilation. The build-time interp
 * `--precompile FILE` takes one `precompile(Tuple{...})` per line. `--workload FILE` runs a self-contained Julia script after importing direct dependencies in a temporary copy of the app tools. Both require a bake. Guest paths are isolated. Review skipped signatures in the log.
 * `--patches DIR` applies sorted `*.patch` files via `git apply` to a temporary copy of the package cache. Use paths such as `a/packages/Example/SUIr0/src/Example.jl`. This opts into Julia's **unverified** adapted mode for the entire project. Review every mismatched tree and unsupported binding it prints. Keep patches under version control.
 * A missing source, wrong stdlib version or path dependency needs a new, compatible lockfile or depot. An unsupported JLL binding needs a WASI artifact and any required native code linked into the module. Check warnings about unlinked calls individually. A GR source patch alone cannot provide the linked libraries or fonts.
-* The tool records input hashes in `inputs.json`. Keep the tool commit, pins, TOMLs, patches, optional workload and generated descriptor digest. Byte identity of independent compiler runs is not guaranteed. Inspect source files, preferences, artifacts, paths and licence coverage before sharing. The default HTML covers the runtime. Supply reviewed combined HTML with `--notices FILE` for the final distribution.
+* Keep the tool commit, pins, TOMLs, patches, optional workload and generated descriptor digest. Byte identity of independent compiler runs is not guaranteed. Inspect source files, preferences, artifacts, paths and licence coverage before sharing. The default HTML covers the runtime. Supply reviewed combined HTML with `--notices FILE` for the final distribution.
 
 ## Serve or plan publication
 

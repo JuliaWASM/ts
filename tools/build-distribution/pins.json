@@ -11,6 +11,7 @@
     "libuv": {
       "url": "https://github.com/pankgeorg/libuv.git",
       "commit": "4105d797501cfd704c7ab99b959ee38e11faa962",
+      "branch": "juliaw",
       "source": "julia/deps/libuv.version",
       "key": "LIBUV"
     },
@@ -38,18 +39,21 @@
     "wasi-libc": {
       "url": "https://github.com/pankgeorg/wasi-libc.git",
       "commit": "780598b75222357be58b5a192195fc3adcec64c4",
+      "branch": "juliaw",
       "source": "julia/deps/wasi-sdk.version",
       "key": "WASI_LIBC64"
     },
     "Distributed.jl": {
       "url": "https://github.com/pankgeorg/Distributed.jl.git",
       "commit": "a17a0353a7fb689034a0fb7a216ceea0b269451e",
+      "branch": "juliaw",
       "source": "julia/stdlib/Distributed.version",
       "key": "DISTRIBUTED"
     },
     "Downloads.jl": {
       "url": "https://github.com/pankgeorg/Downloads.jl.git",
       "commit": "d8b2a1430e945519016853ca0d220cf148ff1e3e",
+      "branch": "juliaw",
       "source": "julia/stdlib/Downloads.version",
       "key": "DOWNLOADS"
     },
@@ -63,6 +67,7 @@
     "NetworkOptions.jl": {
       "url": "https://github.com/pankgeorg/NetworkOptions.jl.git",
       "commit": "45f7a2ddbdcd3ed2282253975f30b75cc78b2883",
+      "branch": "juliaw",
       "source": "julia/stdlib/NetworkOptions.version",
       "key": "NETWORKOPTIONS"
     },
