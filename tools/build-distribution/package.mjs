@@ -105,6 +105,7 @@ export function writeMirror(dist, browser, out) {
   }
   const app = join(out, 'app');
   cpSync(browser, app, { recursive: true });
+  for (const file of ['LICENSE.md', 'NOTICE.md']) cpSync(join(dirname(browser), file), join(app, file));
   const catalogue = { [name]: { status: 'available', pin } };
   writeFileSync(join(app, 'juliaw-site.js'), `import { kitFiles } from './src/kit-files.mjs';
 export const catalogue = ${JSON.stringify(catalogue)};
