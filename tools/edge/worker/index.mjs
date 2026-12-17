@@ -143,14 +143,12 @@ export default {
     const key = url.pathname.slice(1);
     try {
       if (request.method === 'OPTIONS') return empty(await DIST.head(key) ? 204 : 404);
-      if (route.variants && !request.headers.has('Range')) {
-        const { preferGzip, identity } = negotiate(request);
-        if (preferGzip) {
-          const response = await serve(request, DIST, key + '.gz', route, ctx, true);
-          if (response) return response;
-        }
-        if (!identity) return empty(406);
+      const { preferGzip, identity } = negotiate(request);
+      if (route.variants && preferGzip && !request.headers.has('Range')) {
+        const response = await serve(request, DIST, key + '.gz', route, ctx, true);
+        if (response) return response;
       }
+      if (!identity) return empty(406);
       return await serve(request, DIST, key, route, ctx) ?? empty(404);
     } catch {
       return empty(502);

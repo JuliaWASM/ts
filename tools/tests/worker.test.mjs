@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { buffer } from 'node:stream/consumers';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
@@ -106,6 +108,10 @@ test('the Worker serves and verifies the planner layout from local R2', { skip: 
     const beyond = await request(carrier.key, { Range: `bytes=${carrier.size}-` });
     assert.equal(beyond.status, 416);
     assert.equal(beyond.headers.get('Content-Range'), 'bytes */' + carrier.size);
+    for (const row of [descriptor, channel]) {
+      const excluded = await request(row.key, { 'Accept-Encoding': 'gzip, identity;q=0' }, 'HEAD');
+      assert.equal(excluded.status, 406);
+    }
     for (const headers of [{ Range: 'bytes=0-1,4-5' }, { Range: 'bytes=0-1', 'If-Range': '"changed"' }]) {
       const full = await request(descriptor.key, headers);
       assert.equal(full.status, 200);
@@ -158,6 +164,12 @@ test('gzip and identity have independent validators, lengths and cache entries',
   const request = (encoding, method = 'GET', headers = {}) => fetch(worker.url + key, {
     method, headers: { 'Accept-Encoding': encoding, ...headers },
   });
+  async function rawGet(encoding, headers = {}) {
+    const response = await new Promise((resolve, reject) => {
+      get(worker.url + key, { headers: { 'Accept-Encoding': encoding, ...headers } }, resolve).on('error', reject);
+    });
+    return { status: response.statusCode, headers: new Headers(response.headers), body: await buffer(response) };
+  }
   await worker.bucket.put(key, plain);
   const fallback = await request('gzip');
   assert.equal(fallback.headers.get('Vary'), 'Accept-Encoding');
@@ -203,6 +215,20 @@ test('gzip and identity have independent validators, lengths and cache entries',
   assert.equal(range.headers.get('Content-Range'), 'bytes 1-3/' + plain.length);
   assert.equal(range.headers.get('Content-Encoding'), null);
   assert.deepEqual(Buffer.from(await range.arrayBuffer()), plain.subarray(1, 4));
+  await t.test('identity exclusions apply before serving a range', async () => {
+    const headers = { Range: 'bytes=1-3', 'If-Range': identity };
+    for (const encoding of ['gzip, identity;q=0', '*;q=0', 'gzip, *;q=0']) {
+      const response = await rawGet(encoding, headers);
+      assert.equal(response.status, 406, encoding);
+      assert.equal(response.body.length, 0);
+      assert.equal(response.headers.get('Vary'), 'Accept-Encoding');
+    }
+    const resumed = await rawGet('*;q=0, identity', headers);
+    assert.equal(resumed.status, 206);
+    assert.equal(resumed.headers.get('ETag'), identity);
+    assert.equal(resumed.headers.get('Content-Range'), 'bytes 1-3/' + plain.length);
+    assert.deepEqual(resumed.body, plain.subarray(1, 4));
+  });
   await worker.bucket.delete(key + '.gz');
   const cached = await request('gzip');
   assert.equal(cached.headers.get('Content-Encoding'), 'gzip');
