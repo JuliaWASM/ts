@@ -104,7 +104,9 @@ async function downloadGzip(url, path, { size, sha256 }, signal, prefix) {
   const length = Number(response.headers.get('Content-Length'));
   const total = length + (resume ? offset : 0);
   const range = `bytes ${offset}-${total - 1}/${total}`;
-  if (response.headers.has('Content-Encoding') || !Number.isSafeInteger(length) || length <= 0 || total > size ||
+  const complete = offset > 0 && response.status === 416 && response.headers.get('Content-Range') === `bytes */${offset}`;
+  if (complete) await response.body?.cancel();
+  else if (response.headers.has('Content-Encoding') || !Number.isSafeInteger(length) || length <= 0 || total > size ||
       response.status !== 200 && !(resume && offset && response.headers.get('Content-Range') === range)) {
     await response.body?.cancel();
     return;
@@ -130,7 +132,8 @@ async function downloadGzip(url, path, { size, sha256 }, signal, prefix) {
     } finally { await file.close(); }
   }
   try {
-    await pipeline(Readable.fromWeb(response.body), compressed, createGunzip(), async (chunks) => {
+    const sources = complete ? [Readable.from([prefix])] : [Readable.fromWeb(response.body), compressed];
+    await pipeline(...sources, createGunzip(), async (chunks) => {
       for await (const chunk of chunks) {
         if (decoded + chunk.length > size) throw Error('Oversized decoded object');
         result.set(chunk, decoded);

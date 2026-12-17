@@ -188,6 +188,22 @@ test('interruption preserves a compressed prefix and resumes at its wire offset'
   assert.deepEqual(await readdir(dir), [object.sha256]);
 });
 
+test('a range at EOF recovers a complete gzip prefix only after decoded verification', async (t) => {
+  for (const prefix of [zipped, gzipSync(Buffer.alloc(plain.length)), zipped.subarray(0, -4)]) {
+    const { dir, path, calls, get } = await gzipFixture(t, (req, res) => {
+      if (req.url.endsWith('.gz')) res.writeHead(416, { 'Content-Range': `bytes */${prefix.length}` }).end();
+      else res.end(plain);
+    });
+    await writeFile(path + '.gz.part', prefix);
+    assert.deepEqual(await get(), plain);
+    const expected = [['/object.gz', `bytes=${prefix.length}-`]];
+    if (prefix !== zipped) expected.push(['/object', undefined]);
+    assert.deepEqual(calls, expected);
+    assert.deepEqual(await readFile(path), plain);
+    assert.deepEqual(await readdir(dir), [object.sha256]);
+  }
+});
+
 test('missing or invalid gzip falls back to a resumable identity GET', async (t) => {
   for (const reply of [
     res => res.writeHead(404).end(),
