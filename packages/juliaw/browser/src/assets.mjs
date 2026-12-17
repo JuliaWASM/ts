@@ -165,20 +165,32 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
     return null;
   }
 
+  async function download(url, file, local = false) {
+    const path = new URL(url).pathname;
+    const release = path.includes('/v1/sha256/' + file.sha256 + '.') ||
+      path.endsWith('/' + file.sha256 + '/distribution.json');
+    const response = await netFetch(url, { signal, credentials: 'omit', cache: cacheName || local ? 'no-store' : 'default',
+      redirect: local || release ? 'error' : 'follow', referrerPolicy: 'no-referrer' });
+    if (release && (response.status !== 200 || response.headers.has('Content-Range'))) {
+      await response.body?.cancel();
+      throw new Error(`Expected a complete release file, received HTTP ${response.status}`);
+    }
+    return response;
+  }
+
   async function fromSource(source, file) {
     let response, localURL;
     if (source.kind === 'base') {
       const url = mirrorURL(source.url, file.path);
       if (!url) throw new Error(`${file.path} is outside the mirror`);
       if (kitURL(url)) localURL = url;
-      response = await netFetch(url, { signal, credentials: 'omit', cache: cacheName || localURL ? 'no-store' : 'default',
-        redirect: localURL ? 'error' : 'follow' });
+      response = await download(url, file, !!localURL);
     } else {
       const answer = await resolve(source.index, { path: file.path, size: file.size, sha256: file.sha256, role: file.role });
       if (answer.error) throw new Error(answer.error);
       if (answer.skip) return null;
       if (answer.stream) response = new Response(answer.stream);
-      else response = await netFetch(answer.url, { signal, credentials: 'omit', cache: cacheName ? 'no-store' : 'default' });
+      else response = await download(answer.url, file);
     }
     if (localURL) checkKitResponse(response, localURL);
     else if (!response.ok) throw new Error(`HTTP ${response.status}`);

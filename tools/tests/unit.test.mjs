@@ -122,6 +122,20 @@ test('direct assets fall back across mirrors and independently verify bytes', as
   await assert.rejects(bad.bytes(file.path), { code: 'integrity' });
 });
 
+test('release downloads reject redirects and partial responses even with the right digest', async () => {
+  const sha = await sha256(new Uint8Array([0]));
+  for (const path of [`v1/releases/test/1/${sha}/distribution.json`, `v1/sha256/${sha}.wasm`]) {
+    const file = { path, size: 1, sha256: sha };
+    const assets = assetReader({ descriptor: { files: [file] }, sources: [{ kind: 'base', url: base }],
+      fetch(url, init) {
+        assert.equal(init.redirect, 'error');
+        assert.equal(init.referrerPolicy, 'no-referrer');
+        return new Response(new Uint8Array([0]), { status: 206 });
+      }, progress() {} });
+    await assert.rejects(assets.bytes(path), /received HTTP 206/);
+  }
+});
+
 test('aborted asset request does not fall back or emit verified bytes', async () => {
   const abort = new AbortController();
   const data = new Uint8Array([0]);
