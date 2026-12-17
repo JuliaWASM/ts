@@ -48,9 +48,9 @@ function notModified(headers) {
 
 function objectHeaders(object, route, gzip = false) {
   return {
-    ...cors, ...(gzip && { 'Content-Encoding': 'gzip' }),
+    ...cors, ...(gzip ? { 'Content-Encoding': 'gzip' } : { 'Accept-Ranges': 'bytes' }),
     'Content-Type': route.type, 'Cache-Control': route.policy, ETag: object.httpEtag,
-    'Accept-Ranges': 'bytes', 'Content-Length': String(object.size),
+    'Content-Length': String(object.size),
   };
 }
 
@@ -76,6 +76,7 @@ function representation(response, gzip) {
   if (!gzip) return response;
   const headers = new Headers(response.headers);
   headers.set('Content-Encoding', 'gzip');
+  headers.delete('Accept-Ranges');
   return new Response(response.body, { headers, encodeBody: 'manual' });
 }
 

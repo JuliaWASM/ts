@@ -190,6 +190,7 @@ test('gzip and identity have independent validators, lengths and cache entries',
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('Vary'), 'Accept-Encoding');
     assert.equal(response.headers.get('Content-Encoding'), 'gzip');
+    assert.equal(response.headers.get('Accept-Ranges'), null);
     assert.equal(response.headers.get('Content-Type'), 'application/wasm');
     assert.equal(response.headers.get('Content-Length'), String(zipped.length));
     assert.equal(response.headers.get('ETag'), etag);
@@ -209,9 +210,11 @@ test('gzip and identity have independent validators, lengths and cache entries',
   assert.equal(match.headers.get('Vary'), 'Accept-Encoding');
   assert.equal(match.headers.get('ETag'), etag);
   assert.equal(match.headers.get('Content-Encoding'), 'gzip');
+  assert.equal(match.headers.get('Accept-Ranges'), null);
   assert.equal((await request('gzip', 'HEAD', { 'If-None-Match': etag })).status, 304);
   const range = await request('gzip', 'GET', { Range: 'bytes=1-3', 'If-Range': identity });
   assert.equal(range.status, 206);
+  assert.equal(range.headers.get('Accept-Ranges'), 'bytes');
   assert.equal(range.headers.get('Content-Range'), 'bytes 1-3/' + plain.length);
   assert.equal(range.headers.get('Content-Encoding'), null);
   assert.deepEqual(Buffer.from(await range.arrayBuffer()), plain.subarray(1, 4));
