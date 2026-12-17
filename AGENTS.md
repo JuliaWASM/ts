@@ -26,3 +26,7 @@ npm run test:browser -- --stage "$JULIAW_TEST_STAGE" --xterm "$XTERM_DIR" \
 - Preserve the exact approved descriptor bytes. The first REPL release used producer 0.1.0. Check the source, descriptor, catalogue, pin, notices and approval together. Keep images and archives out of Git.
 - Keep notebook UI and recipes in [plutow](https://github.com/JuliaPluto/plutow). The shared mirror’s Worker allows extra names independently of the bundled REPL catalogue. Follow the [deployment order](docs/R2.md#notebook-release-order).
 - Keep package README links usable outside this checkout. See [contributing and releases](docs/contributing.md) and [security](docs/security.md).
+
+## Build a distribution
+
+`tools/build-distribution/` clones the pinned repositories and builds a distribution from a locked project. Its focused tests: `node --test tools/build-distribution/*.test.mjs`. The full build takes hours; see its README before running it.

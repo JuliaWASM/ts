@@ -50,6 +50,8 @@ Check [browser support](README.md#browser-compatibility) before deploying. A ver
 
 ## Build the image
 
+The [build tool](../tools/build-distribution/README.md) runs every step below from a locked project: `node tools/build-distribution/build.mjs PROJECT --workdir DIR`.
+
 An **image** contains Julia’s compiled code and initial state. The browser host implements the WebAssembly System Interface (WASI) and Julia-specific operations. The build guest produces the target heap and bitcode together. The native `julia-image` build tool checks their identity and target layout, then emits and verifies objects. The JavaScript distribution CLI packages the resulting browser files.
 
 ### Source revisions

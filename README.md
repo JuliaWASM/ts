@@ -38,6 +38,8 @@ The build starts with [Julia’s WASI port](https://github.com/pankgeorg/julia/t
 
 The image build proceeds from a seed through lowered methods, kernel, compiler and Base to the standard libraries and project packages. The [REPL recipe](distributions/julia-repl/source.json) tells the distribution tool how to launch the finished image and which files to include. [Build stages, pins and sizes](docs/distributions.md) · [Full package list](docs/packages.md)
 
+To build your own distribution from a `Project.toml` and `Manifest.toml`, run `node tools/build-distribution/build.mjs PROJECT --workdir DIR`. It clones every pinned repository, builds the toolchain and bakes the packages into the image. The [build tool guide](tools/build-distribution/README.md) lists each step, the host it needs and the measured times.
+
 ## Use Julia on your site
 
 With the [browser files beside your page](docs/hosting.md), add one module tag. This starts the default REPL. Use a second module like [main.mjs](examples/production/main.mjs) to show its output.
