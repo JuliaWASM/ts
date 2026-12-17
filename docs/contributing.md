@@ -2,7 +2,7 @@
 
 ## Repository map for contributors and agents
 
-Start at the repository root with Node 24 and `npm ci`. For the CI install use `npm ci --ignore-scripts`. To run Julia immediately, use the [hosted-mirror example](../README.md#see-julia-print-2).
+Start at the repository root with Node 24 and `npm ci`. For the CI install use `npm ci --ignore-scripts`. To run Julia immediately, use the [hosted-mirror example](../README.md#your-web-page).
 
 | Change | Read first | Focused check |
 | --- | --- | --- |
@@ -48,3 +48,12 @@ npm pack --workspace @julialang/juliaw --workspace @julialang/repl
 ```
 
 Verify the archive contents, kit pin, release approval and mirror upload receipt before releasing both packages together. Preserve the [host licence](../packages/juliaw/browser/host/LICENSE.md) and each distribution’s third-party notices. [Mirror promotion and rollback](R2.md#promote-and-roll-back) · [Kit updates](offline.md#deploy-an-update)
+
+## Test the CDN examples
+
+Use the [local distribution stage](R2.md#stage-the-first-release), Playwright for Chromium and browser executables as for `test:browser`. The fixture packs both workspaces, installs them offline and serves the README, CDN modules and mirror from three loopback origins. Only the default mirror address in the temporary installation changes. Optional flags add the widget (`--xterm`, directory containing `xterm.js` and `xterm.css`), Vite 7 (`--vite`, absolute executable path) and a Next 16 static export (`--next`, path to a separate `node_modules` containing Next, React and React DOM). The framework checks use Chromium.
+
+```sh
+npm run test:cdn -- --stage "$JULIAW_TEST_STAGE" --chromium "$CHROMIUM" --firefox "$FIREFOX" \
+  --xterm "$XTERM_DIR" --vite "$VITE" --next "$NEXT_MODULES"
+```

@@ -1,6 +1,6 @@
 # Browser examples
 
-For a first run with the default mirror, [print 2 from a checkout](../README.md#see-julia-print-2). To test against a local mirror, run `npm ci` at the repository root with Node 24. [Stage the exact REPL release](../docs/R2.md#stage-the-first-release) and set `STAGE` to the directory containing `julia-repl/`. Omit `--xterm "$XTERM_DIR"` for pages without terminals.
+For a first run with the default mirror, [print 2 on a web page](../README.md#your-web-page). To test against a local mirror, run `npm ci` at the repository root with Node 24. [Stage the exact REPL release](../docs/R2.md#stage-the-first-release) and set `STAGE` to the directory containing `julia-repl/`. Omit `--xterm "$XTERM_DIR"` for pages without terminals.
 
 ```sh
 npm run example -- --stage "$STAGE" --xterm "$XTERM_DIR"

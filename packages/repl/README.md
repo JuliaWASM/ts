@@ -2,13 +2,9 @@
 
 Attach Julia’s interactive prompt to a terminal you supply. Julia runs in its own browser worker. Your page owns the terminal, keyboard shortcuts, layout and display policy.
 
-## Choose a distribution
+[Try the live REPL](https://pankgeorg.com/wasmrepl/) · [Copy a complete CDN terminal](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md#terminal-widget) · [Site guides](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md) · [Security](https://github.com/JuliaWASM/ts/blob/main/docs/security.md)
 
-Use **`julia-repl`**, the default in `@julialang/juliaw`. It includes Julia 1.14.0-beta2, Revise 3.18.0 and Plots 1.41.10. Allow **about 720 MB** from the mirror for the first prompt. Use Chromium or Firefox with JSPI, Memory64 and Table64. [Security and terminal headers](https://github.com/JuliaWASM/ts/blob/main/docs/security.md)
-
-For Welcome or Plant growth notebooks, see [JuliaPluto/plutow](https://github.com/JuliaPluto/plutow) and its `@plutojl/pluto` package in development. The separate loader opens `pluto-welcome` or `pluto-plants` with Pluto 1.1.0, PlutoUI 0.7.84, PlutoPlotly 0.6.6 and DataFrames 1.8.3.
-
-The REPL build uses Julia’s `juliaw-1.14` branch at `9eceee8f8f` and WASI host `96ed334`. The image stages add lowered methods, kernel, compiler, Base, standard libraries and project packages to a seed. [Build recipe](https://github.com/JuliaWASM/ts/blob/main/docs/distributions.md) · [Package versions](https://github.com/JuliaWASM/ts/blob/main/docs/packages.md)
+The first visit downloads about 720 MB. Use HTTPS or loopback and a recent Chromium or Firefox.
 
 ## Open a terminal
 

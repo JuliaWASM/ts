@@ -1,6 +1,6 @@
 # Host Julia on a website
 
-Use the default mirror for a first deployment. You supply the page and the JavaScript kit. The mirror supplies the Julia release. Read **[Security and response headers](security.md)** before deploying.
+For a single script tag, use the [CDN guide](sites.md). For self-hosting use the default mirror for a first deployment. You supply the page and the JavaScript kit. The mirror supplies the Julia release. Read **[Security and response headers](security.md)** before deploying.
 
 ## Add Julia to your website
 

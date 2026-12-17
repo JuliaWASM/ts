@@ -1,6 +1,6 @@
 # Julia browser API
 
-Use the [kit setup](hosting.md) for all examples except the direct API. Serve the full kit beside the page even if a bundler handles your application. Use one startup path per session. Starting the automatic REPL and separately calling `createJulia` starts two sessions.
+Use the [CDN or framework examples](sites.md) to start. For the self-hosted examples, [copy the browser files](hosting.md) beside the page even if a bundler handles your application. Use one startup path per session. Starting the automatic REPL and separately calling `createJulia` starts two sessions.
 
 ## When is Julia ready?
 
@@ -16,6 +16,8 @@ Use the [kit setup](hosting.md) for all examples except the direct API. Serve th
 ## Serve the browser kit
 
 Use exactly one `juliaw.js` module tag. In a subsequent module await `window.juliaw`. Listen on `window` for `juliaw:progress`, `juliaw:ready` and `juliaw:error`. Their `detail` values are a progress record, the resolved object and a `JuliaError` respectively. Handle the script element’s load error separately if the loader itself is unavailable.
+
+A cross-origin module uses the CDN mode. Its `Prepared.options` include a verified descriptor and a mirror function. Keep these options together. This mode rejects `data-sw`, `data-scope` and `data-assets="cache-only"`. Both `offlineStatus()` and `saveOffline()` reject with `unsupported`. A same-origin module uses the service worker defaults below.
 
 | Attribute | Default | Meaning |
 | --- | --- | --- |
@@ -56,7 +58,7 @@ try {
 }
 ```
 
-`prepareDistribution` resolves a pin and checks support. Its options route existing session calls through the service worker. Keep the handle until every session using it ends. `loadJulia()` combines preparation and REPL startup. It returns a `Running` handle. Call `session.close()` and `assets.release()` when finished.
+`prepareDistribution` resolves a pin and checks support. In a self-hosted installation its options route session calls through the service worker. Keep the handle until every session using it ends. `loadJulia()` combines preparation and REPL startup. It returns a `Running` handle. Call `session.close()` and `assets.release()` when finished.
 
 Use `terminal: null` for pipes. The `output` event carries byte chunks on file descriptor 1 (stdout) or 2 (stderr). `on` returns an unsubscribe function. Use `error.code` and `error.stage` on a `JuliaError` to distinguish unsupported features, a download failure or a session crash.
 

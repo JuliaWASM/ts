@@ -17,7 +17,7 @@ export const shellRevision = 'lab-1';
 export const shell = ['', ...kitFiles, 'main.mjs'];
 ```
 
-The empty string stands for the directory URL. Use exact paths relative to the service worker scope. Include every public script, stylesheet, font and UI asset the page needs. For the npm readiness example substitute `ready.mjs` for `main.mjs`. Leave out personalised and authenticated routes.
+The empty string stands for the directory URL. Use exact paths relative to the service worker scope. Include every public script, stylesheet, font and UI asset the page needs. For the README’s self-hosted HTML with inline code, omit `main.mjs`. Leave out personalised and authenticated routes.
 
 For the [terminal widget](hosting.md#add-a-repl-widget), also add `repl.html`, `terminal.mjs`, `repl.mjs`, `xterm.js` and `xterm.css` after copying them. One save from `/lab/` then covers both pages.
 
