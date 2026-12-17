@@ -1,33 +1,47 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { constants, createWriteStream } from 'node:fs';
+import { lstat, mkdir, open, rename, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { catalogue } from '../browser/juliaw-site.js';
 import { validateDescriptor } from '../browser/src/descriptor.mjs';
 import { objectKey } from '../browser/src/edge-layout.mjs';
 
-async function fileSize(path) {
-  try { return (await stat(path)).size; }
-  catch (error) { if (error.code === 'ENOENT') return -1; throw error; }
+export async function cacheDirectory(path) {
+  try { await mkdir(path, { mode: 0o700 }); }
+  catch (error) {
+    if (error.code === 'ENOENT') {
+      await cacheDirectory(dirname(path));
+      return cacheDirectory(path);
+    }
+    if (error.code !== 'EEXIST') throw error;
+  }
+  const info = await lstat(path);
+  if (!info.isDirectory() || info.uid !== process.geteuid() || (info.mode & 0o022))
+    throw Error(`Unsafe cache directory: ${path} (use an owned, non-symlink directory with mode 0700)`);
+  return path;
 }
 
-async function verified(path, { size, sha256 }) {
-  if (await fileSize(path) !== size) return false;
-  const hash = createHash('sha256');
-  await pipeline(createReadStream(path), hash);
-  return hash.digest('hex') === sha256;
+async function cachedBytes(path, size, partial = false) {
+  let file;
+  try {
+    if (!(await lstat(path)).isFile()) throw Error(`Unsafe cache file: ${path}`);
+    file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const info = await file.stat();
+    if (!info.isFile()) throw Error(`Unsafe cache file: ${path}`);
+    if (partial ? info.size >= size : info.size !== size) return;
+    return await file.readFile();
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  } finally { await file?.close(); }
 }
+
+const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 async function download(url, path, record, signal, retry = false) {
   const { size, sha256 } = record;
   const part = path + '.part';
-  const have = retry ? 0 : await fileSize(part);
-  let prefix;
-  if (have > 0 && have < size) {
-    try { prefix = await readFile(part); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
-  }
+  const prefix = retry ? undefined : await cachedBytes(part, size, true);
   const headers = { 'Accept-Encoding': 'identity' };
   const offset = prefix?.length ?? 0;
   if (offset) headers.Range = `bytes=${offset}-`;
@@ -41,7 +55,7 @@ async function download(url, path, record, signal, retry = false) {
 
   // Concurrent launches may share a prefix, but never a writable file.
   const temp = path + '.' + randomUUID();
-  const hash = createHash('sha256');
+  const result = Buffer.allocUnsafe(size);
   let count = 0;
   async function* bytes() {
     if (resume) yield prefix;
@@ -51,22 +65,23 @@ async function download(url, path, record, signal, retry = false) {
     for await (const chunk of bytes()) {
       count += chunk.length;
       if (count > size) throw Error(`expected at most ${size} bytes`);
-      hash.update(chunk);
+      result.set(chunk, count - chunk.length);
       yield chunk;
     }
   }
   try {
-    await pipeline(checked(), createWriteStream(temp, { flags: 'wx' }));
+    await pipeline(checked(), createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
     if (count !== size) throw Error(`received ${count} bytes, expected ${size}`);
-    if (hash.digest('hex') !== sha256) {
+    if (digest(result) !== sha256) {
       await rm(part, { force: true });
       if (resume) return await download(url, path, record, signal, true);
       throw Error(`SHA-256 mismatch, expected ${sha256}`);
     }
     await rename(temp, path);
     await rm(part, { force: true });
+    return result;
   } catch (error) {
-    if (count < size && await fileSize(temp) > offset) await rename(temp, part);
+    if (count < size && (await lstat(temp).catch(() => null))?.size > offset) await rename(temp, part);
     throw error;
   } finally {
     await rm(temp, { force: true });
@@ -76,22 +91,23 @@ async function download(url, path, record, signal, retry = false) {
 export async function cacheObject(directory, url, record, { signal, progress } = {}) {
   signal?.throwIfAborted();
   const path = join(directory, record.sha256);
-  if (await verified(path, record)) return path;
+  const bytes = await cachedBytes(path, record.size);
+  if (bytes?.length === record.size && digest(bytes) === record.sha256) return bytes;
   progress?.(record);
   try {
-    await download(url, path, record, signal);
+    return await download(url, path, record, signal);
   } catch (error) {
     throw Error(`${url}: ${error.message}${error.cause?.message ? ' (' + error.cause.message + ')' : ''}`, { cause: error });
   }
-  return path;
 }
 
 export async function distribution({ dir, mirror, name, signal, progress }) {
-  const directory = join(dir, 'objects');
-  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await cacheDirectory(dir);
+  const directory = await cacheDirectory(join(dir, 'objects'));
+  await cacheDirectory(join(dir, 'home'));
   const { pin } = catalogue[name];
   const get = (key, record) => cacheObject(directory, new URL(key, mirror), record, { signal, progress });
-  const descriptor = validateDescriptor(JSON.parse(await readFile(await get(pin.url, pin), 'utf8')));
+  const descriptor = validateDescriptor(JSON.parse(await get(pin.url, pin)));
   if (descriptor.name !== name || descriptor.version !== pin.version || !descriptor.launch.terminal)
     throw Error(`Expected terminal distribution ${name} ${pin.version}`);
   const files = new Map();

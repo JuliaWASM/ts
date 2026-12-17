@@ -1,35 +1,37 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isatty } from 'node:tty';
 import { checkPackaging, launchConfig } from '../browser/src/descriptor.mjs';
 import { imageManifest } from '../browser/host/image-data.mjs';
+import { cacheDirectory } from './cache.mjs';
 
 const host = fileURLToPath(new URL('./host/', import.meta.url));
 
 function unpack({ descriptor, files }, config, run) {
   const root = join(run, 'root');
-  const p = checkPackaging(descriptor, JSON.parse(readFileSync(files.get(descriptor.image.packaging), 'utf8')));
-  const manifest = imageManifest(readFileSync(files.get(p.manifest), 'utf8'), p.manifest);
+  const p = checkPackaging(descriptor, JSON.parse(files.get(descriptor.image.packaging)));
+  const manifest = imageManifest(files.get(p.manifest).toString('utf8'), p.manifest);
   const module = join(run, p.module);
-  mkdirSync(dirname(module), { recursive: true });
-  const slice = ({ file, offset, length }) => readFileSync(files.get(file)).subarray(offset, offset + length);
+  mkdirSync(dirname(module), { recursive: true, mode: 0o700 });
+  const slice = ({ file, offset, length }) => files.get(file).subarray(offset, offset + length);
   for (const piece of p.code.pieces) appendFileSync(module, slice(piece));
-  copyFileSync(files.get(p.manifest), module + '.data.json');
+  writeFileSync(module + '.data.json', files.get(p.manifest));
   for (const { name } of manifest.chunks) writeFileSync(join(dirname(module), name), slice(p.chunks[name]));
 
-  for (const dir of [...config.dirs, '/work']) mkdirSync(join(root, dir), { recursive: true });
+  for (const dir of [...config.dirs, '/work']) mkdirSync(join(root, dir), { recursive: true, mode: 0o700 });
   function write(path, data) {
     const file = join(root, path);
-    mkdirSync(dirname(file), { recursive: true });
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     writeFileSync(file, data);
   }
   const parts = p.fs.parts.map(slice);
   for (const [path, part, offset, length] of p.fs.files) write(path, parts[part].subarray(offset, offset + length));
-  for (const file of config.files) write(file.path, file.dist ? readFileSync(files.get(file.dist)) : file.text);
+  for (const file of config.files) write(file.path, file.dist ? files.get(file.dist) : file.text);
+  files.clear();
   return { module, root };
 }
 
@@ -38,9 +40,9 @@ export async function launch(image, { dir, args, server }) {
   if (!isatty(1)) args = ['--color=no', ...args];
   const config = launchConfig(image.descriptor, { args, network });
   const [argv0, ...options] = config.args;
-  const home = join(dir, 'home');
-  mkdirSync(home, { recursive: true, mode: 0o700 });
-  const run = mkdtempSync(join(dir, 'run-'));
+  await cacheDirectory(dir);
+  const home = await cacheDirectory(join(dir, 'home'));
+  const run = await cacheDirectory(mkdtempSync(join(dir, 'run-')));
   try {
     const { module, root } = unpack(image, config, run);
     // A separate foreground job keeps Ctrl-C out of the npm process group.

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { cacheObject } from '../../packages/juliaw/node/cache.mjs';
+import { cacheObject, distribution } from '../../packages/juliaw/node/cache.mjs';
 import { packageFetch } from '../../packages/juliaw/node/host/instance.mjs';
 import { digest } from '../edge/plan.mjs';
 import { listen } from '../serve.mjs';
@@ -24,14 +24,69 @@ async function fixture(t, respond) {
   return { dir, path, requests, url: server.url, get: () => cacheObject(dir, server.url, record) };
 }
 
+test('refuses writable, foreign and symlinked cache directories before fetching', async (t) => {
+  const { dir, requests, url } = await fixture(t, (_, res) => res.writeHead(404).end());
+  const load = (path) => distribution({ dir: path, name: 'julia-repl', mirror: url });
+  for (const component of ['', 'objects', 'home']) {
+    const root = await mkdtemp(join(dir, 'cache-'));
+    const path = join(root, component);
+    await mkdir(path, { recursive: true });
+    for (const mode of [0o720, 0o702, 0o777]) {
+      await chmod(path, mode);
+      await assert.rejects(load(root), /Unsafe cache directory/);
+    }
+    await rm(path, { recursive: true });
+    await symlink(dir, path);
+    await assert.rejects(load(root), /Unsafe cache directory/);
+  }
+  const uid = process.geteuid();
+  t.mock.method(process, 'geteuid', () => uid + 1);
+  await assert.rejects(load(dir), /Unsafe cache directory/);
+  assert.equal(requests.length, 0);
+});
+
+test('creates private cache components including missing parents', async (t) => {
+  const { dir, url } = await fixture(t, (_, res) => res.writeHead(404).end());
+  const root = join(dir, 'parent', 'cache');
+  await assert.rejects(distribution({ dir: root, name: 'julia-repl', mirror: url }), /HTTP 404/);
+  for (const path of [join(dir, 'parent'), root, join(root, 'objects'), join(root, 'home')])
+    assert.equal((await stat(path)).mode & 0o777, 0o700);
+});
+
+test('refuses redirected or non-regular objects and partial downloads', async (t) => {
+  const { dir, path, requests, get } = await fixture(t, (_, res) => res.end(data));
+  const target = join(dir, 'target');
+  await writeFile(target, data);
+  for (const entry of [path, path + '.part']) {
+    await symlink(target, entry);
+    await assert.rejects(get(), /Unsafe cache file/);
+    await rm(entry);
+    await mkdir(entry);
+    await assert.rejects(get(), /Unsafe cache file/);
+    await rm(entry, { recursive: true });
+  }
+  assert.equal(requests.length, 0);
+});
+
+test('uses the verified bytes even if the object is replaced before unpacking', async (t) => {
+  const { path, get, requests } = await fixture(t, (_, res) => res.end(data));
+  const cold = await get();
+  const hit = await get();
+  await writeFile(path + '.new', 'replaced');
+  await rename(path + '.new', path);
+  for (const result of [cold, hit]) assert.deepEqual(result, data);
+  assert.equal(requests.length, 1);
+});
+
 test('rechecks size and SHA-256 on disk, with no request on a verified hit', async (t) => {
   const { get, path, requests } = await fixture(t, (_, res) => res.end(data));
-  assert.equal(await get(), path);
-  assert.equal(await get(), path);
+  assert.deepEqual(await get(), data);
+  assert.deepEqual(await get(), data);
   assert.equal(requests.length, 1);
   for (const bad of [Buffer.alloc(data.length), data.subarray(0, 3)]) {
     await writeFile(path, bad);
-    assert.deepEqual(await readFile(await get()), data);
+    assert.deepEqual(await get(), data);
+    assert.deepEqual(await readFile(path), data);
   }
   assert.equal(requests.length, 3);
 });
@@ -42,7 +97,7 @@ test('resumes a short transfer with Range and verifies the entire result', async
     else res.writeHead(206, { 'Content-Range': 'bytes 3-7/8' }).end(data.subarray(3));
   });
   await assert.rejects(get(), /received 3 bytes, expected 8/);
-  assert.deepEqual(await readFile(await get()), data);
+  assert.deepEqual(await get(), data);
   assert.deepEqual(requests, [undefined, 'bytes=3-']);
   assert.deepEqual(await readdir(dir), [record.sha256]);
 });
@@ -54,7 +109,7 @@ test('a server ignoring Range replaces the prefix, a corrupt prefix triggers a c
       else res.end(data);
     });
     await writeFile(path + '.part', 'xx');
-    assert.deepEqual(await readFile(await get()), data);
+    assert.deepEqual(await get(), data);
     assert.deepEqual(requests, range ? ['bytes=2-', undefined] : ['bytes=2-']);
   }
 });
