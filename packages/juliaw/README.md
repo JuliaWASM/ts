@@ -40,7 +40,7 @@ Save this as `index.html` on any HTTPS site or serve it on localhost. Use a rece
 </script>
 ```
 
-CDN loading requires **0.2.2 or newer**. The `@0.2` URL follows patch releases. [Add an interactive terminal](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md#terminal-widget) or [use npm with Vite or Next.js](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md).
+CDN loading requires **0.2.2 or newer**. The `@0.2` URL follows patch releases. [Add an interactive terminal](https://github.com/JuliaWASM/ts#terminal-widget) or [use npm with Vite or Next.js](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md).
 
 ## Self-host and save offline
 

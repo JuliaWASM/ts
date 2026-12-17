@@ -22,34 +22,7 @@ The unpkg minor range redirects to an exact release. The exact address saves a r
 
 ## Terminal widget
 
-Save this as `index.html` in place of the result example. Type `1+1` at the prompt. The import map lets the terminal adapter find Julia. The loader prepares the files and `startRepl` starts the one session attached to xterm.js.
-
-```html
-<!doctype html>
-<meta charset="utf-8">
-<title>Julia terminal</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
-<p id="result">Starting Julia…</p>
-<div id="terminal"></div>
-<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
-<script type="importmap">
-{"imports":{"@julialang/juliaw":"https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2/browser/src/index.mjs"}}
-</script>
-<script type="module" src="https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2/browser/juliaw.js" data-start="prepare"></script>
-<script type="module">
-  import { startRepl } from "https://cdn.jsdelivr.net/npm/@julialang/repl@0.2/src/index.mjs"
-  const result = document.querySelector("#result")
-  try {
-    const term = new Terminal()
-    term.open(document.querySelector("#terminal"))
-    await startRepl(term, (await window.juliaw).options)
-    result.textContent = "Ready"
-    term.focus()
-  } catch (error) {
-    result.textContent = error.message
-  }
-</script>
-```
+Expand [Add a terminal to your page](../README.md#terminal-widget) for a complete CDN example with xterm.js. The import map must precede the module scripts. Use `data-start="prepare"` to attach the terminal before starting Julia.
 
 For npm run `npm install @julialang/juliaw @julialang/repl @xterm/xterm` and follow the [widget copy steps](hosting.md#add-a-repl-widget). Serve the xterm stylesheet and allow its [runtime styles](security.md#terminal-template).
 

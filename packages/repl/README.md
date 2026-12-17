@@ -2,7 +2,7 @@
 
 Attach Julia’s interactive prompt to a terminal you supply. Julia runs in its own browser worker. Your page owns the terminal, keyboard shortcuts, layout and display policy.
 
-[Try the live REPL](https://pankgeorg.com/wasmrepl/) · [Copy a complete CDN terminal](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md#terminal-widget) · [Site guides](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md) · [Security](https://github.com/JuliaWASM/ts/blob/main/docs/security.md)
+[Try the live REPL](https://pankgeorg.com/wasmrepl/) · [Copy a complete CDN terminal](https://github.com/JuliaWASM/ts#terminal-widget) · [Site guides](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md) · [Security](https://github.com/JuliaWASM/ts/blob/main/docs/security.md)
 
 The first visit downloads about 720 MB. Use HTTPS or loopback and a recent Chromium or Firefox.
 

@@ -42,7 +42,43 @@ Save this as `index.html` on any HTTPS site or serve it on localhost. Use a rece
 </script>
 ```
 
-CDN loading requires **0.2.2 or newer**. The `@0.2` URL follows patch releases. [Add an interactive terminal](docs/sites.md#terminal-widget) or [use npm with Vite or Next.js](docs/sites.md).
+CDN loading requires **0.2.2 or newer**. The `@0.2` URL follows patch releases. [Vite, Next.js and other sites](docs/sites.md) · [CDN choices and integrity checks](docs/sites.md#choose-a-cdn)
+
+### Terminal widget
+
+<details>
+<summary>Add a terminal to your page with @julialang/repl and xterm.js</summary>
+
+Save this as `index.html` in place of the result example. Type `1+1` at the prompt. The import map lets the terminal adapter find Julia. The loader prepares the files and `startRepl` starts the one session attached to xterm.js.
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<title>Julia terminal</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
+<p id="result">Starting Julia…</p>
+<div id="terminal"></div>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+<script type="importmap">
+{"imports":{"@julialang/juliaw":"https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2/browser/src/index.mjs"}}
+</script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2/browser/juliaw.js" data-start="prepare"></script>
+<script type="module">
+  import { startRepl } from "https://cdn.jsdelivr.net/npm/@julialang/repl@0.2/src/index.mjs"
+  const result = document.querySelector("#result")
+  try {
+    const term = new Terminal()
+    term.open(document.querySelector("#terminal"))
+    await startRepl(term, (await window.juliaw).options)
+    result.textContent = "Ready"
+    term.focus()
+  } catch (error) {
+    result.textContent = error.message
+  }
+</script>
+```
+
+</details>
 
 ## Self-host and save offline
 

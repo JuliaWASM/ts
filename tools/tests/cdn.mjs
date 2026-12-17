@@ -21,7 +21,7 @@ const prefix = 'npm/@julialang/juliaw@0.2/browser/';
 const unpkg = '@julialang/juliaw@0.2/browser/';
 const origin = 'https://cdn.jsdelivr.net/';
 const text = path => readFile(path, 'utf8');
-const example = async path => (await text(path)).split('```html\n')[1].split('```')[0];
+
 const mime = { mjs: 'text/javascript', js: 'text/javascript', css: 'text/css', html: 'text/html' };
 
 async function file(response, dir, path) {
@@ -30,10 +30,10 @@ async function file(response, dir, path) {
   response.end(await readFile(join(dir, path)));
 }
 
-async function check(browser, expected = '2') {
+async function check(browser, expected = '2', selector = '#result') {
   const until = Date.now() + 120000;
   do {
-    const result = await browser.eval(() => document.querySelector('#result')?.textContent);
+    const result = await browser.eval(id => document.querySelector(id)?.textContent, selector);
     if (result === expected) return;
     if (result && result !== 'Starting Julia…') throw Error(result);
     await new Promise(resolve => setTimeout(resolve, 200));
@@ -71,8 +71,14 @@ try {
     if (values.xterm && path.startsWith('npm/@xterm/xterm@5.5.0/')) return file(res, values.xterm, path.split('/').pop());
     res.writeHead(404).end();
   });
-  const html = await example('README.md');
-  const widget = values.xterm && await example('docs/sites.md');
+  const [, page, terminal] = (await text('README.md')).split('```html\n');
+  const html = page.split('```')[0];
+  const widget = values.xterm && terminal.split('```')[0];
+  if (widget) {
+    await cp(join(packages, 'repl/src/index.mjs'), join(lab, 'repl.mjs'));
+    for (const name of ['xterm.js', 'xterm.css']) await cp(join(values.xterm, name), join(lab, name));
+    for (const name of ['repl.html', 'terminal.mjs']) await cp(join('examples/production', name), join(lab, name));
+  }
   await writeFile(join(lab, 'index.html'), html.replace(origin + prefix, './'));
   if (values.vite) {
     const build = async (name, index) => {
@@ -203,6 +209,19 @@ try {
       await check(browser);
       assert.equal(await browser.eval(async () => (await navigator.serviceWorker.getRegistration()).scope), app.url + 'lab/');
       console.log(engine, 'npm copy printed 2 under /lab/');
+      if (engine === 'chromium') {
+        assert.equal(await browser.eval(async () => {
+          const { assets } = await window.juliaw;
+          await assets.saveOffline();
+          return (await assets.offlineStatus()).complete;
+        }), true);
+        if (widget) {
+          await browser.visit(app.url + 'lab/repl.html');
+          await check(browser, 'Julia is ready', '#status');
+          console.log(engine, 'npm terminal reached first prompt');
+        }
+        console.log(engine, 'self-hosted offline save complete');
+      }
     } finally { await browser.close(); }
   }
 } finally {
