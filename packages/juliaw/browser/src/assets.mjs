@@ -216,7 +216,10 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
       try {
         const bytes = await limiter.run(() => fromSource(source, file));
         if (bytes === null) continue;
-        cache.then((c) => c?.put(CACHE_KEY + file.sha256, new Response(bytes)).catch(() => {}));
+        const store = await cache;
+        if (store) {
+          try { await store.put(CACHE_KEY + file.sha256, new Response(bytes)); } catch {}
+        }
         return bytes;
       } catch (error) {
         if (signal?.aborted) throw signal.reason;
