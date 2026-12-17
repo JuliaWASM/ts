@@ -2,7 +2,7 @@
 import { packageImage, writeMirror } from './package.mjs';
 import { descriptorKey, objectKey, validName, validVersion } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { sha256, checkEnvironment, receipt } from './receipts.mjs';
 import { mkdtempSync, rmSync, symlinkSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -28,7 +28,7 @@ Upload: --approved FILE --base URL [--dry-run | --apply]`);
 }
 
 function check(ok, message) { if (!ok) throw Error(message); }
-const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+const hash = file => sha256(readFileSync(file));
 const read = path => readFileSync(path, 'utf8');
 const mkdir = path => mkdirSync(path, { recursive: true });
 function run(cmd, args, options = {}) {
@@ -225,7 +225,7 @@ function packages() {
     runPkg(tmp, join(import.meta.dirname, 'instantiate.jl'));
     for (const file of projectFiles)
       check(hash(join(tmp, file)) === hash(join(project, file)), 'Instantiation changed ' + file + '. Resolve the project first.');
-    lockInputs();
+    stageInputs();
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
@@ -337,14 +337,64 @@ if (existsSync(join(project, 'LocalPreferences.toml'))) projectFiles.push('Local
 function copyProject(dest) {
   for (const file of projectFiles) writeOnce(join(dest, file), read(join(project, file)));
 }
-function lockInputs() {
+const lock = join(work, 'inputs.json');
+const outputs = { image: split, pack: packed, build: dist, mirror: join(work, 'site') };
+const embedded = join(split, 'share/julia/environments/image');
+
+function currentInputs() {
+  const files = Object.fromEntries(projectFiles.map(f => [f, hash(join(project, f))]));
+  return JSON.stringify({ revision, name, version, files, patches: patches.map(hash),
+    precompile: opt.precompile && hash(opt.precompile), workload: opt.workload && hash(opt.workload),
+    notices: opt.notices && hash(opt.notices), base: resolve(opt.runtime ?? apps),
+    mode: opt.runtime ? 'source' : 'bake' }, null, 2);
+}
+
+function stageInputs() {
+  const data = currentInputs();
   mkdir(input);
   copyProject(input);
-  const hashes = { files: projectFiles.map(f => hash(join(input, f))), patches: patches.map(hash),
-    precompile: opt.precompile && hash(opt.precompile), workload: opt.workload && hash(opt.workload),
-    notices: opt.notices && hash(opt.notices) };
-  writeOnce(join(work, 'inputs.json'), JSON.stringify({ revision, name, version, hashes, base: resolve(opt.runtime ?? apps),
-    mode: opt.runtime ? 'source' : 'bake' }, null, 2));
+  checkEnvironment(input, JSON.parse(data).files);
+  writeOnce(lock, data);
+}
+
+function checkResume(selected) {
+  const uploadOnly = selected[0] === 'upload' && !positionals.length;
+  if (uploadOnly) {
+    check(!opt.patches && !opt.precompile && !opt.workload && !opt.runtime && !opt.apps && !opt.notices,
+      'Supply the project directory when repeating image options for upload.');
+  } else {
+    check(positionals.length === 1, 'Expected one project directory containing Project.toml and Manifest.toml');
+  }
+  const current = uploadOnly ? null : currentInputs();
+  if (current && existsSync(split)) checkEnvironment(embedded, JSON.parse(current).files);
+  let missing;
+  for (const [step, dir] of Object.entries(outputs)) {
+    if (!existsSync(dir)) {
+      check(!existsSync(join(work, step + '.receipt.json')), 'Missing output ' + dir + '. Use a fresh --workdir.');
+      missing ??= step;
+    } else {
+      check(!missing, 'Missing ' + missing + ' before ' + step + '. Use a fresh --workdir.');
+    }
+  }
+  if (missing === 'image' && !existsSync(lock)) {
+    if (selected.includes('packages')) return;
+    if (selected.includes('image')) return stageInputs();
+  }
+  check(existsSync(lock), 'Missing inputs.json for retained outputs. Rebuild in a fresh --workdir.');
+  const data = read(lock);
+  const saved = JSON.parse(data);
+  check(saved.files && saved.revision === revision && saved.name === name && saved.version === version &&
+    (uploadOnly || current === data), 'Changed inputs or obsolete inputs.json. Repeat the original options or use a fresh --workdir.');
+  checkEnvironment(input, saved.files);
+  if (uploadOnly) checkEnvironment(embedded, saved.files);
+  for (const [step, dir] of Object.entries(outputs)) {
+    if (step === missing) break;
+    receipt(work, step, dir, data, false);
+  }
+  if (missing && !selected.includes('packages') && !(missing === 'mirror' && selected.includes('upload'))) {
+    const order = Object.keys(steps);
+    check(order.indexOf(selected[0]) <= order.indexOf(missing), 'Run --from ' + missing + ' first.');
+  }
 }
 function main() {
   check(process.versions.node.split('.')[0] >= 24, 'Use Node 24 or newer');
@@ -363,10 +413,7 @@ function main() {
   const names = Object.keys(steps);
   const selected = opt.only ? [first] : names.slice(names.indexOf(first));
   mkdir(work);
-  if (selected.some(k => ['packages','image','pack','build','mirror'].includes(k))) {
-    check(positionals.length === 1, 'Expected one project directory containing Project.toml and Manifest.toml');
-    if (!selected.includes('packages')) lockInputs();
-  }
+  if (selected.some(k => k === 'packages' || k === 'upload' || outputs[k])) checkResume(selected);
   if (!opt.only && first !== 'upload' && !opt.approved && !opt.apply && !opt['dry-run']) selected.pop();
   for (const step of selected) {
     if (['toolchain', 'sdk'].includes(step) && !opt.only && (opt.runtime || opt.apps)) {
@@ -375,7 +422,15 @@ function main() {
     }
     const start = performance.now();
     console.log('==>', step);
+    const dest = outputs[step];
+    const creating = dest && !existsSync(dest);
     steps[step]();
+    if (creating) {
+      const data = read(lock);
+      check(currentInputs() === data, 'Changed inputs during ' + step + '. Rebuild in a fresh --workdir.');
+      if (step === 'image') checkEnvironment(embedded, JSON.parse(data).files);
+      receipt(work, step, dest, data, true);
+    }
     console.log(step, ((performance.now() - start) / 1000).toFixed(2), 'seconds');
   }
 }
