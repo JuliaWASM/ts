@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -45,7 +46,18 @@ try {
     assert.deepEqual(pkg.publishConfig, { access: 'public' });
     assert.equal(pkg.private, undefined);
     assert.equal(pkg.scripts?.postinstall, undefined);
-    if (i === 0) assert.deepEqual(pkg.bin, { juliaw: 'bin/juliaw.mjs', 'julia-distribution': 'bin/julia-distribution.mjs' });
+    if (i === 0) {
+      assert.deepEqual(pkg.bin, { juliaw: 'bin/juliaw.mjs', 'julia-distribution': 'bin/julia-distribution.mjs' });
+      const { stdout: entry } = await exec('tar', ['-Oxf', join(temp, info.filename), 'package/browser/juliaw.js']);
+      const sri = 'sha256-' + createHash('sha256').update(entry).digest('base64');
+      const url = `https://cdn.jsdelivr.net/npm/@julialang/juliaw@${pkg.version}/browser/juliaw.js`;
+      for (const guide of ['docs/sites.md', 'docs/security.md']) {
+        const tag = (await readFile(guide, 'utf8')).match(/<script [^>]*integrity="[^"]+"[^>]*>/)?.[0];
+        assert(tag?.includes(`src="${url}"`) && tag.includes(`integrity="${sri}"`) &&
+          tag.includes('crossorigin="anonymous"'), `Update the SRI tag in ${guide} to ${url} with ${sri}`);
+      }
+      console.log('Verified both documented SRI tags against the archive:', sri);
+    }
     if (i === 1) assert.equal(pkg.peerDependencies['@julialang/juliaw'], builds[0].version);
     console.log(`${info.name} ${info.version}: ${info.files.length} files, ${(await readFile(join(temp, info.filename))).length} archive bytes`);
   }

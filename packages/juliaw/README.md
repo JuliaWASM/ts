@@ -2,7 +2,7 @@
 
 Run Julia in a browser tab or a Node terminal, with no Julia installation or Julia server.
 
-**[Try the live REPL](https://pankgeorg.com/wasmrepl/)** · [Guides for your site](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md) · [Browser support](https://github.com/JuliaWASM/ts/blob/main/docs/README.md#browser-compatibility) · **[Security](https://github.com/JuliaWASM/ts/blob/main/docs/security.md)**
+**[Try the live REPL](https://pankgeorg.com/wasmrepl/)** · [Install with npm](#self-host-and-save-offline) · [Guides for your site](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md) · [Browser support](https://github.com/JuliaWASM/ts/blob/main/docs/README.md#browser-compatibility) · **[Security](https://github.com/JuliaWASM/ts/blob/main/docs/security.md)**
 
 ## Run Julia in your terminal
 
@@ -14,7 +14,9 @@ On Node 24 (POSIX), the first run downloads about 722 MB and opens a `julia>` pr
 
 ## Your web page
 
-Save this as `index.html` on any HTTPS site or serve it on localhost. Use a recent Chromium or Firefox. The first visit downloads about 720 MB. The tag starts Julia and the second script shows **2**.
+Save this as `index.html` and open it on an HTTPS site in recent Chromium or Firefox. The tag starts Julia and the second script shows **2**. The first visit downloads about 720 MB.
+
+To try it locally, run `python3 -m http.server 8000 --bind 127.0.0.1` beside `index.html` and open <http://127.0.0.1:8000/>.
 
 ```html
 <!doctype html>
@@ -40,7 +42,7 @@ Save this as `index.html` on any HTTPS site or serve it on localhost. Use a rece
 </script>
 ```
 
-CDN loading requires **0.2.2 or newer**. The `@0.2` URL follows patch releases. [Add an interactive terminal](https://github.com/JuliaWASM/ts#terminal-widget) or [use npm with Vite or Next.js](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md).
+CDN loading requires **0.2.2 or newer**. The `@0.2` URL follows patch releases. [Add an interactive terminal](https://github.com/JuliaWASM/ts#terminal-widget) or [use npm with Vite or the CDN with Next.js](https://github.com/JuliaWASM/ts/blob/main/docs/sites.md).
 
 ## Self-host and save offline
 
@@ -51,7 +53,11 @@ cp -R node_modules/@julialang/juliaw/browser/. public/lab/
 cp node_modules/@julialang/juliaw/LICENSE.md node_modules/@julialang/juliaw/NOTICE.md public/lab/
 ```
 
-Save the same HTML as `public/lab/index.html`, changing the CDN address to `./juliaw.js`. Serve `public` and open `/lab/`. The local script installs a service worker for that directory. [Local server and terminal widget](https://github.com/JuliaWASM/ts/blob/main/docs/hosting.md) · [Save offline](https://github.com/JuliaWASM/ts/blob/main/docs/offline.md) · [API](https://github.com/JuliaWASM/ts/blob/main/docs/api.md)
+Save the same HTML as `public/lab/index.html`, changing the CDN address to `./juliaw.js`. The local script installs a service worker for that directory.
+
+Run `python3 -m http.server 8000 --bind 127.0.0.1 --directory public` from your project and open <http://127.0.0.1:8000/lab/> to see **2**.
+
+[Local server and terminal widget](https://github.com/JuliaWASM/ts/blob/main/docs/hosting.md) · [Save offline](https://github.com/JuliaWASM/ts/blob/main/docs/offline.md) · [API](https://github.com/JuliaWASM/ts/blob/main/docs/api.md)
 
 ## Distributions
 

@@ -41,6 +41,8 @@ Use the workspaces or install both generated tarballs for local integration. The
 - `@julialang/juliaw` includes the direct session and browser kit APIs, `./worker`, `./service-worker`, `./descriptor`, `./osc`, opt-in `./script` types, schemas, the `juliaw` launcher, the `julia-distribution` builder, Node and browser hosts, protocol, README, licence and notices.
 - `@julialang/repl` includes terminal attachment code, types, README and licence. It requires the exact matching core peer. Install xterm.js separately if your app uses it.
 
+After changing browser code, run `npm run update:cdn`. This builds the standalone worker and loader and updates their hashes in the source files. Copy the printed entry hash to [sites](sites.md#choose-a-cdn) and [security](security.md#verify-the-cdn-code) when it changes. Commit the source and hash changes. The two generated bundles stay out of Git. The core `prepack` script rebuilds them and rejects stale hashes, so leave scripts enabled when packing.
+
 Run the checks in [CI](../.github/workflows/checks.yml) and the [browser fixture](../examples/README.md). From the root build both archives.
 
 ```sh
@@ -51,7 +53,7 @@ Verify the archive contents, kit pin, release approval and mirror upload receipt
 
 ## Test the CDN examples
 
-Use the [local distribution stage](R2.md#stage-the-first-release), Playwright for Chromium and browser executables as for `test:browser`. The fixture packs both workspaces, installs them offline and serves the README, CDN modules and mirror from three loopback origins. Only the default mirror address in the temporary installation changes. Optional flags add the widget (`--xterm`, directory containing `xterm.js` and `xterm.css`), Vite 7 (`--vite`, absolute executable path) and a Next 16 static export (`--next`, path to a separate `node_modules` containing Next, React and React DOM). The framework checks use Chromium.
+Use the [local distribution stage](R2.md#stage-the-first-release), Playwright for Chromium and browser executables as for `test:browser`. The fixture packs both workspaces, installs them offline and serves the README, CDN modules and mirror from three loopback origins. For the cold start it replaces the default mirror address and the corresponding loader hash. The exact SRI tag runs the original entry, loader and worker against the warm cache with external connections blocked. Optional flags add the widget (`--xterm`, directory containing `xterm.js` and `xterm.css`), Vite 7 (`--vite`, absolute executable path) and a Next 16 static export (`--next`, path to a separate `node_modules` containing Next, React and React DOM). The framework checks use Chromium.
 
 ```sh
 npm run test:cdn -- --stage "$JULIAW_TEST_STAGE" --chromium "$CHROMIUM" --firefox "$FIREFOX" \

@@ -4,17 +4,32 @@
 
 Use HTTPS or loopback HTTP. Julia runs in a dedicated Web Worker. No COOP or COEP headers are required for this release.
 
-For [CDN mode](sites.md), trust the module provider as you would any script that runs on your site. The entry script starts a worker from a local blob that imports the remote modules. The loader verifies the distribution descriptor by size and SHA-256 and the worker verifies each image file, including cached bytes. These checks cover the distribution. They cannot protect you from a compromised JavaScript loader.
+For [CDN mode](sites.md), the default version range trusts the provider to serve the entry script. Use the exact tag below to verify it too.
 
 For [self-hosting](hosting.md), serve the page and the full browser directory on one origin. The service worker checks downloads and saves public files. Choose a directory clear of existing service worker control. The loader refuses conflicts. [Root scope requires explicit opt-in](hosting.md#add-julia-to-your-website).
 
+## Verify the CDN code
+
+Replace the loader tag in the [plain HTML example](sites.md#plain-html) with this one for 0.2.2.
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2.2/browser/juliaw.js"
+        integrity="sha256-HdT/bBtgpQdw4bzXZU4w/Z5e18/95XWYbQoBkRZ8dqw=" crossorigin="anonymous"></script>
+```
+
+The browser checks `juliaw.js` with Subresource Integrity (SRI). That file supplies the integrity hash for `cdn-loader.js`, which includes the release catalogue and the size and SHA-256 of `cdn-worker.mjs`. The loader fetches the worker without credentials or redirects, checks the bytes, then runs those exact bytes as a blob. The worker has no imports. The loader verifies the distribution descriptor and the worker verifies each file by size and SHA-256, including cached bytes.
+
+This chain covers the Julia code loaded by the tag. Your page, separate API imports, xterm.js and the terminal adapter have their own trust requirements. The unpkg entry redirect for `@0.2` is separate from the worker fetch. Use the exact version for SRI.
+
 ## Content Security Policy
 
-For jsDelivr, start with this policy. Put your page code in a separate same-origin module after the loader or add a nonce or hash for each inline script, including import maps. The worker needs permission for its blob and the CDN module import. Substitute `https://unpkg.com` everywhere if using unpkg.
+For the README’s jsDelivr `@0.2` example, put the page code in a separate same-origin module after the loader or add a nonce or hash for each inline script, including import maps. The loader uses `fetch()` to verify the worker, so allow that one file in `connect-src`.
 
 ```http
-Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://wasm-dist.julialang.workers.dev
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src blob:; connect-src 'self' https://wasm-dist.julialang.workers.dev https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2/browser/cdn-worker.mjs
 ```
+
+For the exact SRI tag or the GitHub tag, change `@0.2/` in the worker URL to `@0.2.2/`. For unpkg use `https://unpkg.com` in `script-src` and `https://unpkg.com/@julialang/juliaw@0.2.2/browser/cdn-worker.mjs` as the worker URL in `connect-src`.
 
 For the [CDN terminal](sites.md#terminal-widget) add `style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net` for the stylesheet and xterm’s runtime styles.
 

@@ -2,7 +2,7 @@
 
 Run Julia in a browser tab or a Node terminal, with no Julia installation or Julia server.
 
-**[Try the live REPL](https://pankgeorg.com/wasmrepl/)** · [Guides for your site](docs/sites.md) · [Browser support](docs/README.md#browser-compatibility) · **[Security](docs/security.md)**
+**[Try the live REPL](https://pankgeorg.com/wasmrepl/)** · [Install with npm](#self-host-and-save-offline) · [Guides for your site](docs/sites.md) · [Browser support](docs/README.md#browser-compatibility) · **[Security](docs/security.md)**
 
 ## Terminal
 
@@ -16,7 +16,9 @@ On Node 24 (POSIX), the first run downloads about 722 MB and opens a `julia>` pr
 
 ## Your web page
 
-Save this as `index.html` on any HTTPS site or serve it on localhost. Use a recent Chromium or Firefox. The first visit downloads about 720 MB. The tag starts Julia and the second script shows **2**.
+Save this as `index.html` and open it on an HTTPS site in recent Chromium or Firefox. The tag starts Julia and the second script shows **2**. The first visit downloads about 720 MB.
+
+To try it locally, run `python3 -m http.server 8000 --bind 127.0.0.1` beside `index.html` and open <http://127.0.0.1:8000/>.
 
 ```html
 <!doctype html>
@@ -49,7 +51,7 @@ CDN loading requires **0.2.2 or newer**. The `@0.2` URL follows patch releases. 
 <details>
 <summary>Add a terminal to your page with @julialang/repl and xterm.js</summary>
 
-Save this as `index.html` in place of the result example. Type `1+1` at the prompt. The import map lets the terminal adapter find Julia. The loader prepares the files and `startRepl` starts the one session attached to xterm.js.
+Save this as `index.html` in place of the result example. Run `python3 -m http.server 8000 --bind 127.0.0.1`, open <http://127.0.0.1:8000/> and type `1+1` at the prompt. The import map lets the terminal adapter find Julia. The loader prepares the files and `startRepl` starts the one session attached to xterm.js.
 
 ```html
 <!doctype html>
@@ -89,7 +91,11 @@ cp -R node_modules/@julialang/juliaw/browser/. public/lab/
 cp node_modules/@julialang/juliaw/LICENSE.md node_modules/@julialang/juliaw/NOTICE.md public/lab/
 ```
 
-Save the same HTML as `public/lab/index.html`, changing the CDN address to `./juliaw.js`. Serve `public` and open `/lab/`. The local script installs a service worker for that directory. [Local server and terminal widget](docs/hosting.md) · [Save offline](docs/offline.md) · [API](docs/api.md)
+Save the same HTML as `public/lab/index.html`, changing the CDN address to `./juliaw.js`. The local script installs a service worker for that directory.
+
+Run `python3 -m http.server 8000 --bind 127.0.0.1 --directory public` from your project and open <http://127.0.0.1:8000/lab/> to see **2**.
+
+[Local server and terminal widget](docs/hosting.md) · [Save offline](docs/offline.md) · [API](docs/api.md)
 
 ## Distributions
 

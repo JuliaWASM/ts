@@ -10,7 +10,14 @@ A script from a different origin uses a Web Worker and downloads Julia directly 
 
 ### Choose a CDN
 
-Use **jsDelivr npm** for the example. CDN mode starts with 0.2.2. The `@0.2` range follows patch releases. For Subresource Integrity (`integrity=`), use an exact version, the matching hash and `crossorigin="anonymous"`. That hash covers the entry script only.
+Use **jsDelivr npm** for the example. CDN mode starts with 0.2.2. The `@0.2` range follows patch releases. For Subresource Integrity (SRI), replace the loader tag with this exact version and update the version and hash together.
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2.2/browser/juliaw.js"
+        integrity="sha256-HdT/bBtgpQdw4bzXZU4w/Z5e18/95XWYbQoBkRZ8dqw=" crossorigin="anonymous"></script>
+```
+
+The browser checks the tag and the loader it requests. The loader checks the standalone worker before running it. [How verification works](security.md#verify-the-cdn-code)
 
 | Source | Script address |
 | --- | --- |
@@ -18,7 +25,9 @@ Use **jsDelivr npm** for the example. CDN mode starts with 0.2.2. The `@0.2` ran
 | unpkg | `https://unpkg.com/@julialang/juliaw@0.2.2/browser/juliaw.js` |
 | jsDelivr GitHub | `https://cdn.jsdelivr.net/gh/JuliaWASM/ts@v0.2.2/packages/juliaw/browser/juliaw.js` |
 
-The unpkg minor range redirects to an exact release. The exact address saves a request. The GitHub address requires a matching Git tag. Keep all module URLs on the same release. Allow the chosen CDN in `script-src` and `connect-src`, the mirror in `connect-src`, `blob:` and the CDN in `worker-src` and `'wasm-unsafe-eval'` in `script-src`. Authorize inline modules and import maps with hashes or nonces. [Full policies](security.md#content-security-policy)
+The unpkg minor range redirects the entry tag to an exact release. The exact address saves a request. The GitHub address requires a matching Git tag and loads the bundles from the same version on jsDelivr npm. Worker downloads reject redirects.
+
+If you set a Content Security Policy, allow the chosen CDN and `'wasm-unsafe-eval'` in `script-src`, `blob:` in `worker-src`, and the mirror and the specific worker file in `connect-src`. Authorize inline modules and import maps with hashes or nonces. [Copy the policy for your version](security.md#content-security-policy)
 
 ## Terminal widget
 
@@ -81,7 +90,7 @@ export default function Page() {
 }
 ```
 
-Build with `npx next build --webpack` (Next 16) and serve `out/`. The click handler runs only in the browser, so server rendering never imports Julia. For a subdirectory, set `basePath` in the same config before building. Keep the framework’s script permissions alongside the CDN policy. If the component can unmount, retain the returned handle and close the session on navigation.
+Build with `npx next build --webpack` (Next 16) and serve `out/`. The click handler runs only in the browser, so server rendering never imports Julia. For a subdirectory, set `basePath` in the same config before building. With a strict CSP, hash the inline scripts in the exported HTML after each build. Request-time nonces need dynamic rendering. If the component can unmount, retain the returned handle and close the session on navigation.
 
 ## Static hosting
 
@@ -105,11 +114,11 @@ Use **CDN mode**. Copy the `<output>` element and both scripts from the [HTML ex
 | Documenter.jl | In `docs/src/index.md`, wrap the lines in a fenced block with the info string `@raw html`. |
 | Franklin.jl | In `index.md`, put `~~~` on its own line before and after the raw HTML. |
 | Jekyll | Save `_includes/julia.html` and insert `{% include julia.html %}` in `index.md` below the front matter. |
-| Hugo | Save `layouts/shortcodes/julia.html` and put `{{< julia >}}` in `content/_index.md`. This uses a template without enabling raw HTML globally. |
+| Hugo | Save `layouts/_shortcodes/julia.html` and put `{{< julia >}}` in `content/_index.md`. This uses a template without enabling raw HTML globally. |
 | Quarto | Save `julia.html` beside `index.qmd`. Add `format: {html: {include-after-body: julia.html}}` to the page YAML. Alternatively paste the lines in a fenced `{=html}` block. |
 | WordPress | Paste the lines into a Custom HTML block. Some plans or roles strip scripts. Check the saved page and site CSP. If scripts are filtered, link to the separately hosted example. |
 | Observable | In a classic notebook, use ``html`<iframe src="https://example.org/lab/" height="480"></iframe>` `` with the URL of your hosted widget. The parent must allow that frame and the widget must permit framing. Storage can be partitioned or unavailable. |
 
 ## Test coverage
 
-The plain page, CDN widget and npm copy ran in Chromium and Firefox against a local CDN and mirror. The vanilla Vite 7 production builds (CDN and npm) ran in Chromium. The React, Next.js, hosting-provider, documentation-site, WordPress and notebook recipes are untested. [Run the browser checks](contributing.md#test-the-cdn-examples)
+The plain page, CDN widget and npm copy ran in Chromium and Firefox against a local CDN and mirror. The vanilla Vite 7 production builds (CDN and npm) ran in Chromium. The Next.js 16 webpack export ran in Chromium with the earlier loader. The React adaptation for Vite, hosting providers, documentation sites, WordPress and notebooks remain untested. [Run the browser checks](contributing.md#test-the-cdn-examples)
