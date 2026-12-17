@@ -34,6 +34,7 @@ export const kitFiles = [
   "src/descriptor.mjs",
   "src/edge-layout.mjs",
   "src/features.mjs",
+  "src/guest-files.mjs",
   "src/index.mjs",
   "src/kit-files.mjs",
   "src/kit.mjs",

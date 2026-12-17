@@ -16,6 +16,8 @@ Both ends check every message on arrival: the `type` must be one the receiver ac
 | `{type: 'interrupt'}` | Deliver an interrupt at Julia's next wait. |
 | `{type: 'resize', cols, rows}` | Terminal size (SIGWINCH); integers 1–10000. |
 | `{type: 'store', op: 'flush' or 'status' or 'export', id}` | Persistent home operations. |
+| `{type: 'store', op: 'write', id, path, data}`, `{…, op: 'remove' or 'mkdir', path}`, `{…, op: 'rename', path, to}` | Guest file changes (absolute paths without `.` or `..` parts; `data` a string or `Uint8Array` of at most 64 MiB), applied at Julia's next wait after any earlier input; answered by `store` like the others. |
+| `{type: 'store', op: 'stat' or 'readdir' or 'read', id, path}` | Guest file reads at Julia's next wait. `result`: `{type, size, mtimeMs}`, `[[name, type], …]` or the file's bytes (transferred); `null` for a missing path (and, for `readdir`, a non-directory). |
 | `{type: 'resolve-result', id, url}` or `{…, stream}` or `{…, skip: true}` or `{…, error}` | Answer to a `resolve` (a mirror hook); exactly one of the four. A URL must be http(s). |
 
 ## Worker → page

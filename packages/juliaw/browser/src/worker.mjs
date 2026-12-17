@@ -9,6 +9,7 @@ import { detect, support } from './features.mjs';
 import { HOST_REQUIRES, JuliaError, checkPackaging, launchConfig, mirrorBase, randomToken } from './descriptor.mjs';
 import { assetReader, readBounded, resolveDistribution } from './assets.mjs';
 import { terminalFilter } from './osc.mjs';
+import { FILE_OPS, guestFile } from './guest-files.mjs';
 
 const BASE = 'https://julia-distribution.invalid/';
 const PENDING_MESSAGES = 4096;
@@ -84,7 +85,7 @@ const RUN_MESSAGES = {
   eof: () => true,
   interrupt: () => true,
   resize: (m) => isDim(m.cols) && isDim(m.rows),
-  store: (m) => isIndex(m.id) && ['flush', 'status', 'export'].includes(m.op),
+  store: (m) => isIndex(m.id) && (['flush', 'status', 'export'].includes(m.op) || FILE_OPS[m.op]?.(m) === true),
 };
 
 // --- state -------------------------------------------------------------------
@@ -349,7 +350,13 @@ async function store(m) {
   const mounts = session.persist;
   try {
     let result;
-    if (m.op === 'flush') {
+    if (Object.hasOwn(FILE_OPS, m.op)) {
+      result = guestFile(session.fs, m);
+      if (result instanceof Uint8Array) {
+        post({ type: 'store', id: m.id, result }, [result.buffer]);
+        return;
+      }
+    } else if (m.op === 'flush') {
       for (const p of mounts) p.requireWriter();
       await Promise.all(mounts.map((p) => p.flush()));
     } else if (m.op === 'status') {
@@ -385,7 +392,7 @@ function handle(m) {
   else if (m.type === 'eof') { if (inputChain) inputChain.then(() => sys.endInput()); else sys.endInput(); }
   else if (m.type === 'interrupt') sys.interrupt();
   else if (m.type === 'resize') sys.resize(m.cols, m.rows);
-  else if (m.type === 'store') store(m);
+  else if (m.type === 'store') { if (inputChain) inputChain.then(() => store(m)); else store(m); }
 }
 
 function queue(m) {

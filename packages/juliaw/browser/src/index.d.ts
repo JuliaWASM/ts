@@ -202,7 +202,25 @@ export interface Files {
   status(): Promise<unknown[]>;
   /** The persistent home as a tar archive. */
   exportHome(): Promise<Bytes>;
+  /**
+   * Replaces a guest file with up to 64 MiB, creating its directories; a failed write keeps the old contents.
+   * Paths are absolute, without `.` or `..` parts. Guest file calls apply at Julia's next wait, after earlier input.
+   */
+  writeFile(path: string, data: string | Uint8Array): Promise<void>;
+  /** Removes a guest file or directory tree; a missing path is not an error. Removes nothing if the tree holds a mount point or a read-only entry. */
+  remove(path: string): Promise<void>;
+  mkdir(path: string): Promise<void>;
+  /** The destination's directory must exist. */
+  rename(from: string, to: string): Promise<void>;
+  /** Follows symbolic links; null for a missing path. */
+  stat(path: string): Promise<GuestStat | null>;
+  /** Entries' own types, so a link is `symlink`; null for a missing path or a non-directory. */
+  readdir(path: string): Promise<[string, GuestFileType][] | null>;
+  /** Up to 64 MiB; null for a missing path. */
+  readFile(path: string): Promise<Bytes | null>;
 }
+export type GuestFileType = "file" | "directory" | "symlink" | "other";
+export interface GuestStat { type: GuestFileType; size: number; mtimeMs: number }
 
 export interface Session {
   readonly state: "new" | "booting" | "ready" | "closing" | "ended";

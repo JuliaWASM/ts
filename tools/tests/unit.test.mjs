@@ -13,6 +13,8 @@ import { planRelease } from '../edge/plan.mjs';
 import { listen } from '../serve.mjs';
 import { createJulia } from '../../packages/juliaw/browser/src/session.mjs';
 import { delivery, prepareDistribution } from '../../packages/juliaw/browser/src/kit.mjs';
+import { FILE_OPS, guestFile } from '../../packages/juliaw/browser/src/guest-files.mjs';
+import { MemFS } from '../../packages/juliaw/browser/host/memfs.mjs';
 
 const sample = new URL('../../distributions/julia-repl/distribution.json', import.meta.url);
 const descriptor = JSON.parse(await readFile(sample));
@@ -378,4 +380,38 @@ test('closing a connecting socket suppresses late connections and upgrades', asy
     assert.equal(writes, Number(connected));
     assert.equal(closes, 1);
   }
+});
+
+test('guest file changes keep data when they fail and stop at mount points and protected entries', () => {
+  const fs = new MemFS();
+  let full = false;
+  const store = { dev: 2, ino: 2, allocIno() { return this.ino++; },
+    reserve() { if (full) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }); } };
+  fs.mount('/home/web', fs.makeDir(0o755, 2, 1), new Proxy(store, { get: (o, k) => k in o ? o[k] : () => {} }));
+  const op = (m) => guestFile(fs, { id: 1, ...m });
+  const text = (path) => new TextDecoder().decode(op({ op: 'read', path }));
+
+  op({ op: 'write', path: '/home/web/w/a.jl', data: 'old' });
+  full = true;
+  assert.throws(() => op({ op: 'write', path: '/home/web/w/a.jl', data: 'new' }), { code: 'ENOSPC' });
+  full = false;
+  assert.equal(text('/home/web/w/a.jl'), 'old');
+  assert.deepEqual(op({ op: 'readdir', path: '/home/web/w' }), [['a.jl', 'file']]);
+  op({ op: 'write', path: '/home/web/w/a.jl', data: 'new' });
+  assert.equal(text('/home/web/w/a.jl'), 'new');
+
+  assert.throws(() => op({ op: 'remove', path: '/home' }), { code: 'EBUSY' });
+  assert.throws(() => op({ op: 'remove', path: '/home/web' }), { code: 'EBUSY' });
+  assert.equal(text('/home/web/w/a.jl'), 'new');
+  op({ op: 'write', path: '/tmp/x/kept', data: new Uint8Array([1, 2]) });
+  fs.protect('/tmp/x/kept');
+  op({ op: 'write', path: '/tmp/y', data: '' });
+  assert.throws(() => op({ op: 'remove', path: '/tmp' }), { code: 'EROFS' });
+  assert.equal(op({ op: 'stat', path: '/tmp/y' }).type, 'file');
+
+  op({ op: 'remove', path: '/home/web/w' });
+  assert.equal(op({ op: 'stat', path: '/home/web/w' }), null);
+  assert.equal(op({ op: 'readdir', path: '/tmp/y' }), null);
+  op({ op: 'remove', path: '/no/such/path' });
+  assert.equal(FILE_OPS.write({ path: '/a/../b', data: '' }), false);
 });
