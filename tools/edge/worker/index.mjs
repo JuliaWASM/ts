@@ -82,7 +82,8 @@ function representation(response, gzip) {
 async function serve(request, bucket, key, route, ctx, gzip = false) {
   const head = request.method === 'HEAD';
   const range = request.headers.get('Range');
-  const cacheable = route.policy === immutable && !head && !range;
+  const fullRoute = range === null ? route : { ...route, policy: 'no-store, no-transform' };
+  const cacheable = fullRoute.policy === immutable && !head;
   // Cache raw bytes separately, adding the coding only on the outgoing response.
   const cacheKey = new Request(request.url + (gzip ? '?encoding=gzip' : '?encoding=identity'));
   if (cacheable) {
@@ -95,11 +96,11 @@ async function serve(request, bucket, key, route, ctx, gzip = false) {
     }
   }
 
-  if (head || range) {
+  if (head || range !== null) {
     const meta = await bucket.head(key);
     if (!meta) return null;
     if (encoded(meta)) return empty(502);
-    const headers = objectHeaders(meta, route, gzip);
+    const headers = objectHeaders(meta, fullRoute, gzip);
     if (unchanged(request, meta.httpEtag)) return notModified(headers);
     if (head) return new Response(null, { headers, encodeBody: 'manual' });
     const ifRange = request.headers.get('If-Range');
@@ -114,7 +115,7 @@ async function serve(request, bucket, key, route, ctx, gzip = false) {
       if (!partial) return empty(404);
       if (encoded(partial)) return empty(502);
       if ('body' in partial) return new Response(partial.body, { status: 206, headers: {
-        ...headers, 'Content-Range': `bytes ${start}-${end}/${meta.size}`, 'Content-Length': String(length),
+        ...objectHeaders(meta, route), 'Content-Range': `bytes ${start}-${end}/${meta.size}`, 'Content-Length': String(length),
       } });
     }
   }
@@ -127,9 +128,9 @@ async function serve(request, bucket, key, route, ctx, gzip = false) {
   }
   if (unchanged(request, object.httpEtag)) {
     await object.body.cancel();
-    return notModified(objectHeaders(object, route, gzip));
+    return notModified(objectHeaders(object, fullRoute, gzip));
   }
-  const response = new Response(object.body, { headers: objectHeaders(object, route) });
+  const response = new Response(object.body, { headers: objectHeaders(object, fullRoute) });
   if (cacheable) ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
   return representation(response, gzip);
 }

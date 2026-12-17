@@ -229,6 +229,39 @@ test('gzip and identity have independent validators, lengths and cache entries',
     assert.equal(resumed.headers.get('Content-Range'), 'bytes 1-3/' + plain.length);
     assert.deepEqual(resumed.body, plain.subarray(1, 4));
   });
+  await t.test('full range fallbacks cannot seed downstream gzip or identity cache entries', async () => {
+    for (const headers of [{ Range: 'bytes=1-3', 'If-Range': etag }, { Range: 'bytes=1-3,5-7' },
+      { Range: 'items=1-3' }, { Range: 'bytes=' }]) {
+      const cache = new Map();
+      async function downstream(encoding, extra = {}) {
+        const cacheKey = worker.url + key + '\n' + encoding;
+        if (cache.has(cacheKey)) return cache.get(cacheKey);
+        const response = await rawGet(encoding, extra);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('Vary'), 'Accept-Encoding');
+        if (!response.headers.get('Cache-Control').includes('no-store')) cache.set(cacheKey, response);
+        return response;
+      }
+      const full = await downstream('gzip', headers);
+      assert.equal(full.headers.get('ETag'), identity, JSON.stringify(headers));
+      assert.equal(full.headers.get('Content-Encoding'), null);
+      assert.equal(full.headers.get('Content-Length'), String(plain.length));
+      assert.deepEqual(full.body, plain);
+      const compressed = await downstream('gzip');
+      assert.equal(compressed.headers.get('ETag'), etag);
+      assert.deepEqual(compressed.body, zipped);
+      assert.equal(full.headers.get('Cache-Control'), 'no-store, no-transform');
+      const metadata = await request('gzip', 'HEAD', headers);
+      assert.equal(metadata.headers.get('ETag'), identity);
+      assert.equal(metadata.headers.get('Cache-Control'), 'no-store, no-transform');
+      const original = await downstream('identity');
+      assert.deepEqual(original.body, plain);
+      for (const [encoding, response] of [['identity', original], ['gzip', compressed]]) {
+        assert.match(response.headers.get('Cache-Control'), /immutable, no-transform/);
+        assert.equal(await downstream(encoding), response);
+      }
+    }
+  });
   await worker.bucket.delete(key + '.gz');
   const cached = await request('gzip');
   assert.equal(cached.headers.get('Content-Encoding'), 'gzip');
