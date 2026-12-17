@@ -1,6 +1,10 @@
-import { JuliaError, loadJulia, prepareDistribution } from './src/index.mjs';
+import { JuliaError, VERSION, loadJulia, prepareDistribution } from './src/index.mjs';
 
-const tags = [...document.scripts].filter((script) => script.type === 'module' && script.src === import.meta.url);
+// A CDN can redirect a minor range to the exact release before module evaluation.
+const minor = VERSION.split('.').slice(0, 2).join('.');
+const rangeURL = import.meta.url.replace(`/juliaw@${VERSION}/browser/`, `/juliaw@${minor}/browser/`);
+const tags = [...document.scripts].filter((script) => script.type === 'module' &&
+  (script.src === import.meta.url || script.src === rangeURL));
 const emit = (event, detail) => window.dispatchEvent(new CustomEvent('juliaw:' + event, { detail }));
 const invalid = (message) => new JuliaError('contract', message, { stage: 'load' });
 
