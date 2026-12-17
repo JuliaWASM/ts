@@ -10,6 +10,8 @@ npx @julialang/juliaw
 
 At the `julia>` prompt, type `1+1` and press Enter to see `2`. Ctrl-C interrupts Julia at its next cooperative wait. Ctrl-D at an empty prompt or `exit()` quits. Julia’s exit status passes through to the shell.
 
+Sending SIGTERM, SIGINT or SIGHUP directly to the launcher ends the session. It forwards the signal to the guest job, allows up to 750 ms for cleanup and exits with status 143, 130 or 129, respectively.
+
 Use Node 24 or later with JSPI, Memory64 and Table64 on a POSIX system with `/bin/sh`. Tested on Linux arm64 with stock Node 24.22.1. Node 22 is unsupported. Node 24 enables these WebAssembly features by default. The launcher sets `--stack-size` and `--wasm-stack-switching-stack-size` automatically, up to 20,480 KiB each depending on the system stack limit.
 
 ```sh

@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { isatty } from 'node:tty';
 import { checkPackaging, launchConfig } from '../browser/src/descriptor.mjs';
@@ -35,7 +36,54 @@ function unpack({ descriptor, files }, config, run) {
   return { module, root };
 }
 
-export async function launch(image, { dir, args, server }) {
+function send(pid, name) {
+  try { return process.kill(pid, name); }
+  catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+    return false;
+  }
+}
+
+async function runGuest(args, signal) {
+  signal.throwIfAborted();
+  // Job control keeps terminal interrupts out of npm's group. The foreground
+  // job reports its PID before exec so the supervising shell can wait for it.
+  const tty = isatty(0);
+  const job = `trap : HUP INT TERM
+    /bin/sh -c 'echo "$$" >&3; exec /bin/sh "$@" 3>&-' juliaw "$@"
+    exit $?`;
+  const child = tty
+    ? spawn('/bin/sh', ['-mc', job, 'juliaw', ...args], { stdio: ['inherit', 'inherit', 'inherit', 'pipe'] })
+    : spawn('/bin/sh', args, { stdio: 'inherit', detached: true });
+  let pid = tty ? undefined : child.pid;
+  let timer;
+  function signalJob(name) {
+    // Without job control the runner can share its parent's process group.
+    if (!send(-pid, name)) send(pid, name);
+  }
+  function stop() {
+    if (!pid) return;
+    signalJob(signal.reason);
+    timer = setTimeout(() => signalJob('SIGKILL'), 750);
+  }
+  signal.addEventListener('abort', stop);
+  if (tty) {
+    createInterface({ input: child.stdio[3] }).once('line', (line) => {
+      pid = Number(line);
+      if (signal.aborted) stop();
+    });
+  }
+  try {
+    const [code, reason] = await once(child, 'close');
+    return code ?? 128 + constants.signals[reason];
+  } finally {
+    signal.removeEventListener('abort', stop);
+    clearTimeout(timer);
+    if (signal.aborted && pid) send(-pid, 'SIGKILL');
+  }
+}
+
+export async function launch(image, { dir, args, server, signal }) {
   const network = server ? { mode: 'packages', proxyURL: server } : { mode: 'offline' };
   if (!isatty(1)) args = ['--color=no', ...args];
   const config = launchConfig(image.descriptor, { args, network });
@@ -45,26 +93,10 @@ export async function launch(image, { dir, args, server }) {
   const run = await cacheDirectory(mkdtempSync(join(dir, 'run-')));
   try {
     const { module, root } = unpack(image, config, run);
-    // A separate foreground job keeps Ctrl-C out of the npm process group.
-    const job = isatty(0) ? ['-mc', '/bin/sh "$@"; exit $?', 'juliaw'] : [];
-    const child = spawn('/bin/sh', [...job, join(host, 'launcher.sh'), '--node', process.execPath, join(host, 'run.mjs'),
+    return await runGuest([join(host, 'launcher.sh'), '--node', process.execPath, join(host, 'run.mjs'),
       `--dir=${process.cwd()}::/work`, `--dir=${home}::${image.descriptor.launch.home.path}`, `--dir=${root}::/`,
       ...Object.entries(config.env).map(([key, value]) => `--env=${key}=${value}`),
-      `--argv0=${argv0}`, '--', module, ...options], { stdio: 'inherit' });
-    // The terminal sends SIGINT to the entire foreground process group.
-    const interrupt = () => { if (!isatty(0)) child.kill('SIGINT'); };
-    const terminate = () => child.kill('SIGTERM');
-    process.on('SIGINT', interrupt);
-    process.on('SIGTERM', terminate);
-    process.on('SIGHUP', terminate);
-    try {
-      const [code, signal] = await once(child, 'exit');
-      return code ?? 128 + constants.signals[signal];
-    } finally {
-      process.off('SIGINT', interrupt);
-      process.off('SIGTERM', terminate);
-      process.off('SIGHUP', terminate);
-    }
+      `--argv0=${argv0}`, '--', module, ...options], signal);
   } finally {
     rmSync(run, { recursive: true, force: true });
   }

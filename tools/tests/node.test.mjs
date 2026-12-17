@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -142,6 +143,15 @@ test('package server permits only GET and HEAD under its prefix without redirect
   await assert.rejects(request(url + 'pkg-other'), /Only GET/);
   await assert.rejects(request('http://127.0.0.1:9/pkg'), /Only GET/);
   assert.equal(requests.length, 3);
+});
+
+test('signals during a pending download preserve the signal status', async (t) => {
+  for (const [name, status] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) {
+    const { dir, url } = await fixture(t, () => child.kill(name));
+    const child = spawn(process.execPath, ['packages/juliaw/bin/juliaw.mjs', '--dir', dir, '--mirror', url],
+      { timeout: 5000, killSignal: 'SIGKILL' });
+    assert.deepEqual(await once(child, 'exit'), [status, null]);
+  }
 });
 
 test('CLI validates flags and exposes help without fetching', () => {

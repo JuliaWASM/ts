@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { homedir } from 'node:os';
+import { constants, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { catalogue, defaultMirror, defaultDistribution } from '../browser/juliaw-site.js';
@@ -38,24 +38,27 @@ async function main(argv) {
   const server = values['pkg-server'] === undefined ? null : edgeBase(values['pkg-server']);
   const args = end < 0 ? [] : argv.slice(end + 1);
   const controller = new AbortController();
-  const stop = () => controller.abort();
-  process.on('SIGINT', stop);
-  process.on('SIGTERM', stop);
-  let image;
+  const { signal } = controller;
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  const stop = (name) => controller.abort(name);
+  for (const name of signals) process.on(name, stop);
+  let code;
   try {
-    image = await distribution({ name, dir, mirror, signal: controller.signal,
+    const image = await distribution({ name, dir, mirror, signal,
       progress: (file) => console.error(`juliaw: downloading ${file.path ?? 'distribution.json'} (${file.size} bytes)`) });
+    signal.throwIfAborted();
+    code = await launch(image, { dir, args, server, signal });
+  } catch (error) {
+    if (!signal.aborted) throw error;
   } finally {
-    process.off('SIGINT', stop);
-    process.off('SIGTERM', stop);
+    for (const name of signals) process.off(name, stop);
   }
-  controller.signal.throwIfAborted();
-  return launch(image, { dir, args, server });
+  return signal.aborted ? 128 + constants.signals[signal.reason] : code;
 }
 
 try {
   process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
   console.error(`juliaw: ${error.message}`);
-  process.exitCode = (error.cause ?? error).name === 'AbortError' ? 130 : 1;
+  process.exitCode = 1;
 }

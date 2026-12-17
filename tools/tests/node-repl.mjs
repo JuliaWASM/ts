@@ -57,6 +57,8 @@ try {
     assert.equal(mirror.requests.length, 2 * count);
   } finally { await mirror.close(); }
   await tty('exit', [...npx, ...args]);
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'])
+    await tty(signal, [process.execPath, join(cwd, 'node_modules/.bin/juliaw'), ...args]);
   const source = `@assert pwd() == "/work" && isfile("package.json")
     @assert ENV["JULIA_PKG_OFFLINE"] == "true"
     write(joinpath(homedir(), "saved"), "persisted")
