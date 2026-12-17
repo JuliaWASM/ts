@@ -76,6 +76,12 @@ test('bounds decoded byte counts and verifies a pinned descriptor before parsing
   await assert.rejects(resolveDistribution(spec, [base], { fetch: () => new Response(data) }), { code: 'integrity' });
 });
 
+test('a verified descriptor can boot with a mirror function alone', async () => {
+  const spec = { kind: 'object', descriptor };
+  await assert.rejects(resolveDistribution(spec, [], {}), /needs a mirror/);
+  assert.equal((await resolveDistribution(spec, [], { hasHooks: true })).descriptor, descriptor);
+});
+
 test('direct assets fall back across mirrors and independently verify bytes', async () => {
   const data = new TextEncoder().encode('good');
   const file = { path: 'image.wasm', size: data.length, sha256: await sha256(data), role: 'code' };

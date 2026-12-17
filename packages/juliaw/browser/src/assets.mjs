@@ -70,9 +70,9 @@ export async function readBounded(response, { max, exact, onChunk }) {
 //   {kind: 'object', descriptor}       a descriptor given by the page
 // `bases`: absolute mirror directories (already checked). Returns
 // {descriptor, bases}, where bases defaults to the descriptor's directory.
-export async function resolveDistribution(spec, bases, { fetch: netFetch, signal }) {
+export async function resolveDistribution(spec, bases, { fetch: netFetch, signal, hasHooks = false }) {
   if (spec.kind === 'object') {
-    if (!bases.length) throw new JuliaError('contract', 'a descriptor object needs a mirror');
+    if (!bases.length && !hasHooks) throw new JuliaError('contract', 'a descriptor object needs a mirror');
     return { descriptor: validateDescriptor(spec.descriptor), bases };
   }
   const name = spec.url ?? 'distribution.json';

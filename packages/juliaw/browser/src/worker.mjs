@@ -185,7 +185,7 @@ async function start({ spec, sources: rawSources, hooks, options }) {
   hookCount = hooks;
   checkOptions(options);
   const bases = sources.filter((s) => s.kind === 'base').map((s) => s.url);
-  const resolved = await resolveDistribution(spec, bases, { fetch: netFetch, signal: startup.signal });
+  const resolved = await resolveDistribution(spec, bases, { fetch: netFetch, signal: startup.signal, hasHooks: hooks > 0 });
   const descriptor = resolved.descriptor;
   const mirrors = sources.length ? sources : resolved.bases.map((url) => ({ kind: 'base', url }));
   const rich = options.richDisplay && descriptor.features?.richDisplay
