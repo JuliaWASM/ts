@@ -15,8 +15,10 @@ function publicRoute(path, additional = '') {
   const [, api, group, name, version, digest, file, ...extra] = path.split('/');
   if (api !== 'v1' || extra.length) return null;
   if (group === 'sha256' && name && version === undefined) {
-    const [sha, ext, ...rest] = name.split('.');
-    if (!rest.length && validSHA(sha) && Object.hasOwn(objectTypes, ext)) return { type: objectTypes[ext], policy: immutable, variants: true };
+    const [sha, ext, suffix, ...rest] = name.split('.');
+    if (rest.length || !validSHA(sha) || !Object.hasOwn(objectTypes, ext)) return null;
+    if (suffix === 'gz') return { type: 'application/gzip', policy: immutable };
+    if (suffix === undefined) return { type: objectTypes[ext], policy: immutable, variants: true };
   }
   if (!validName(name) || !(Object.hasOwn(catalogue, name) && catalogue[name].status === 'available' ||
       additional.split(',').includes(name))) return null;
