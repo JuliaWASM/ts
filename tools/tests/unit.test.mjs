@@ -122,17 +122,29 @@ test('direct assets fall back across mirrors and independently verify bytes', as
   await assert.rejects(bad.bytes(file.path), { code: 'integrity' });
 });
 
-test('release downloads reject redirects and partial responses even with the right digest', async () => {
-  const sha = await sha256(new Uint8Array([0]));
-  for (const path of [`v1/releases/test/1/${sha}/distribution.json`, `v1/sha256/${sha}.wasm`]) {
+test('only release sources reject redirects and partial responses with the right digest', async () => {
+  const data = new Uint8Array([0]);
+  const sha = await sha256(data);
+  for (const [kind, path] of [['base', `v1/releases/test/1/${sha}/distribution.json`], ['hook', `v1/sha256/${sha}.wasm`]]) {
     const file = { path, size: 1, sha256: sha };
-    const assets = assetReader({ descriptor: { files: [file] }, sources: [{ kind: 'base', url: base }],
-      fetch(url, init) {
-        assert.equal(init.redirect, 'error');
-        assert.equal(init.referrerPolicy, 'no-referrer');
-        return new Response(new Uint8Array([0]), { status: 206 });
-      }, progress() {} });
-    await assert.rejects(assets.bytes(path), /received HTTP 206/);
+    for (const release of [false, true]) {
+      for (const transport of ['redirect', 'partial', 'corrupt']) {
+        const source = kind === 'base' ? { kind, url: base } : { kind, index: 0 };
+        if (release) source.release = true;
+        const assets = assetReader({ descriptor: { files: [file] }, sources: [source],
+          resolve: () => ({ url: base + path }),
+          fetch(url, init) {
+            assert.equal(init.redirect, release ? 'error' : 'follow');
+            if (transport === 'redirect' && init.redirect === 'error') throw Error('redirect blocked');
+            return new Response(transport === 'corrupt' ? new Uint8Array([1]) : data,
+              { status: transport === 'partial' ? 206 : 200 });
+          }, progress() {} });
+        if (transport === 'corrupt') await assert.rejects(assets.bytes(path), { code: 'integrity' });
+        else if (release) await assert.rejects(assets.bytes(path),
+          transport === 'partial' ? /received HTTP 206/ : /redirect blocked/);
+        else assert.deepEqual(await assets.bytes(path), data);
+      }
+    }
   }
 });
 

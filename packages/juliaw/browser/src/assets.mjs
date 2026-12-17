@@ -6,6 +6,8 @@ import { JuliaError, mirrorURL, validateDescriptor } from './descriptor.mjs';
 
 const CACHE_KEY = 'https://julia-distribution.invalid/sha256/';
 const PARALLEL = 6;
+// The tag and a separately imported terminal adapter can use different module instances.
+export const releaseMirror = Symbol.for('@julialang/juliaw/release-mirror');
 export const DESCRIPTOR_LIMIT = 1 << 22;
 
 export const hex = (buffer) => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -165,10 +167,7 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
     return null;
   }
 
-  async function download(url, file, local = false) {
-    const path = new URL(url).pathname;
-    const release = path.includes('/v1/sha256/' + file.sha256 + '.') ||
-      path.endsWith('/' + file.sha256 + '/distribution.json');
+  async function download(url, release, local = false) {
     const response = await netFetch(url, { signal, credentials: 'omit', cache: cacheName || local ? 'no-store' : 'default',
       redirect: local || release ? 'error' : 'follow', referrerPolicy: 'no-referrer' });
     if (release && (response.status !== 200 || response.headers.has('Content-Range'))) {
@@ -184,13 +183,13 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
       const url = mirrorURL(source.url, file.path);
       if (!url) throw new Error(`${file.path} is outside the mirror`);
       if (kitURL(url)) localURL = url;
-      response = await download(url, file, !!localURL);
+      response = await download(url, source.release, !!localURL);
     } else {
       const answer = await resolve(source.index, { path: file.path, size: file.size, sha256: file.sha256, role: file.role });
       if (answer.error) throw new Error(answer.error);
       if (answer.skip) return null;
       if (answer.stream) response = new Response(answer.stream);
-      else response = await download(answer.url, file);
+      else response = await download(answer.url, source.release);
     }
     if (localURL) checkKitResponse(response, localURL);
     else if (!response.ok) throw new Error(`HTTP ${response.status}`);

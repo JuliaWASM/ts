@@ -4,6 +4,7 @@
 // descriptors, downloading, hashing, compiling, running Julia and parsing its
 // terminal output all happen in the worker (worker.mjs).
 import { DESCRIPTOR_SCHEMA, HOST_CONTRACT, JuliaError, TARGETS, mirrorBase } from './descriptor.mjs';
+import { releaseMirror } from './assets.mjs';
 import { WorkerLoopback } from '../host/loopback.mjs';
 import { loopbackFetch, makeLoopbackWebSocket } from './loopback-http.mjs';
 
@@ -24,7 +25,10 @@ function mirrorSources(mirror) {
   const list = Array.isArray(mirror) ? mirror : [mirror];
   const hooks = [];
   const sources = list.map((m) => {
-    if (typeof m === 'function') { hooks.push(m); return { kind: 'hook', index: hooks.length - 1 }; }
+    if (typeof m === 'function') {
+      hooks.push(m);
+      return { kind: 'hook', index: hooks.length - 1, release: m[releaseMirror] === true };
+    }
     return { kind: 'base', url: mirrorBase(m, baseURL()) };
   });
   return { sources, hooks };

@@ -49,7 +49,9 @@ function checkSources(sources) {
   if (!Array.isArray(sources) || sources.length > 64) throw protocolError('sources');
   return sources.map((s) => {
     if (s?.kind === 'base' && typeof s.url === 'string') return { kind: 'base', url: mirrorBase(s.url) };
-    if (s?.kind === 'hook' && isIndex(s.index)) return { kind: 'hook', index: s.index };
+    if (s?.kind === 'hook' && isIndex(s.index) && (s.release === undefined || typeof s.release === 'boolean')) {
+      return { kind: 'hook', index: s.index, release: s.release === true };
+    }
     throw protocolError('source');
   });
 }

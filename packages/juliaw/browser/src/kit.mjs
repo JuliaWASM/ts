@@ -1,7 +1,7 @@
 import { createJulia, probe, JuliaError } from './session.mjs';
 import { checkPackaging } from './descriptor.mjs';
 import { objectKey, validateRelease } from './edge-layout.mjs';
-import { assetReader, checkKitResponse, readBounded, sha256 } from './assets.mjs';
+import { assetReader, checkKitResponse, readBounded, releaseMirror, sha256 } from './assets.mjs';
 
 const loadError = (code, message) => new JuliaError(code, message, { stage: 'load' });
 
@@ -133,7 +133,7 @@ async function metadata(base, path, file, cache, signal) {
   let bytes;
   if (cache) {
     const reader = assetReader({ descriptor: { files: [{ ...file, path }] }, cacheName: cache.name,
-      sources: [{ kind: 'base', url: base.href }], fetch: localFetch, progress() {}, signal });
+      sources: [{ kind: 'base', url: base.href, release: true }], fetch: localFetch, progress() {}, signal });
     bytes = await reader.bytes(path);
   } else {
     const url = new URL(path, base);
@@ -173,8 +173,10 @@ export async function prepareDistribution(options = {}) {
     const packaging = descriptor.files.find((file) => file.path === descriptor.image.packaging);
     checkPackaging(descriptor, await metadata(base, url ? packaging.path : objectKey(packaging).key, packaging, cache, signal));
 
+    const mirror = (file) => new URL(objectKey(file).key, base);
+    Object.defineProperty(mirror, releaseMirror, { value: true });
     const sessionOptions = Object.freeze(url ? { distribution: pin, mirror: base.href, cache, worker } :
-      { distribution: descriptor, mirror: (file) => new URL(objectKey(file).key, base), cache, worker });
+      { distribution: descriptor, mirror, cache, worker });
     const offline = site.assetBase(scope, { ...selected, assets: 'cache-only' });
     const records = [{ path: 'distribution.json', size: pin.size }, ...descriptor.files];
     let released = false;
