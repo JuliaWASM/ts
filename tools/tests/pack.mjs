@@ -28,7 +28,7 @@ try {
     [...common, 'src/index.mjs', 'src/index.d.ts'],
   ];
   for (const [i, info] of builds.entries()) {
-    assert.equal(info.version, '0.2.2');
+    assert.equal(info.version, '0.2.3');
     assert.deepEqual(info.files.map(({ path }) => path).sort(), expected[i].sort());
     assert(info.files.every(({ size }) => size < 1_000_000));
     const { stdout: manifest } = await exec('tar', ['-Oxf', join(temp, info.filename), 'package/package.json']);

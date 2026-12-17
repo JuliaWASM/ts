@@ -10,7 +10,7 @@ Run Julia in a browser tab or a Node terminal, with no Julia installation or Jul
 npx @julialang/juliaw
 ```
 
-On Node 24 (POSIX), the first run downloads about 722 MB and opens a `julia>` prompt. Enter `1+1` to see `2`. Julia can write to your current directory. [Terminal options](https://github.com/JuliaWASM/ts/blob/main/docs/terminal.md)
+On Node 24 (POSIX), the first run downloads about 184 MB from a gzip-enabled mirror and opens a `julia>` prompt. Enter `1+1` to see `2`. Julia can write to your current directory. [Terminal options](https://github.com/JuliaWASM/ts/blob/main/docs/terminal.md)
 
 ## Your web page
 
