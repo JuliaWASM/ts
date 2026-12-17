@@ -1,6 +1,7 @@
 import { createJulia, probe, JuliaError } from './session.mjs';
 import { checkPackaging, validateDescriptor } from './descriptor.mjs';
-import { checkKitResponse, readBounded, sha256 } from './assets.mjs';
+import { objectKey } from './edge-layout.mjs';
+import { assetReader, checkKitResponse, readBounded, sha256 } from './assets.mjs';
 
 const loadError = (code, message) => new JuliaError(code, message, { stage: 'load' });
 
@@ -119,48 +120,70 @@ function deepFreeze(value) {
   return Object.freeze(value);
 }
 
+export function delivery(moduleURL, pageOrigin, options) {
+  const url = new URL(moduleURL);
+  if (!/^https?:$/.test(url.protocol) || url.origin === pageOrigin) return workerLocation(options.sw, options.scope);
+  if (options.sw !== undefined || options.scope !== undefined || options.assets === 'cache-only') {
+    throw loadError('contract', 'Service worker settings and cache-only mode require a self-hosted loader.');
+  }
+  return { scope: new URL('../', url) };
+}
+
+async function metadata(base, path, file, cache, signal) {
+  let bytes;
+  if (cache) {
+    const reader = assetReader({ descriptor: { files: [{ ...file, path }] }, cacheName: cache.name,
+      sources: [{ kind: 'base', url: base.href }], fetch: localFetch, progress() {}, signal });
+    bytes = await reader.bytes(path);
+  } else {
+    const url = new URL(path, base);
+    const response = await localFetch(url, { signal });
+    checkKitResponse(response, url);
+    bytes = await readBounded(response, { exact: file.size });
+    if (await sha256(bytes) !== file.sha256) throw loadError('integrity', `Digest mismatch for ${path}.`);
+  }
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+}
+
 export async function prepareDistribution(options = {}) {
   const signal = deadline(options.signal, 60000);
   try {
     signal.throwIfAborted();
-    if (!globalThis.isSecureContext || !globalThis.navigator?.serviceWorker || !globalThis.crypto?.subtle) {
-      throw loadError('unsupported', 'Julia requires service workers and Web Crypto on HTTPS or loopback.');
+    if (!globalThis.isSecureContext || !globalThis.crypto?.subtle) {
+      throw loadError('unsupported', 'Julia requires Web Crypto on HTTPS or loopback.');
     }
-    const { url, scope } = workerLocation(options.sw, options.scope);
+    const { url, scope } = delivery(import.meta.url, location.origin, options);
     const siteURL = new URL('src/site.mjs', scope);
     const site = await wait(import(/* @vite-ignore */ siteURL.href), signal);
     const selected = site.selection(options);
-    const controller = await controllerFor(url, scope, signal);
-    await handshake(controller, site, signal);
-    const base = site.assetBase(scope, selected);
+    if (url) {
+      if (!navigator.serviceWorker) throw loadError('unsupported', 'Self-hosted Julia requires service workers.');
+      const controller = await controllerFor(url, scope, signal);
+      await handshake(controller, site, signal);
+    }
+    const base = url ? site.assetBase(scope, selected) : new URL(site.mirrorList[selected.mirrorID]);
+    const cache = url ? false : Object.freeze({ name: 'juliaw:cdn:v1', prune: false });
     const worker = new URL('src/worker.mjs', scope).href;
-    const pin = Object.freeze({ size: selected.pin.size, sha256: selected.pin.sha256,
-      url: new URL('distribution.json', base).href });
-    const res = await localFetch(pin.url, { signal });
-    checkKitResponse(res, pin.url);
-    const bytes = await readBounded(res, { exact: pin.size });
-    if (await sha256(bytes) !== pin.sha256) throw loadError('integrity', 'The descriptor digest does not match the installed pin.');
-    const descriptor = deepFreeze(validateDescriptor(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))));
+    const path = url ? 'distribution.json' : selected.pin.url;
+    const pin = Object.freeze({ size: selected.pin.size, sha256: selected.pin.sha256, url: new URL(path, base).href });
+    const descriptor = deepFreeze(validateDescriptor(await metadata(base, path, pin, cache, signal)));
     const support = await probe(descriptor, { mirror: base, worker, signal });
     if (!support.supported) throw new JuliaError('unsupported', support.message, { stage: 'probe', missing: support.missing });
 
     const packaging = descriptor.files.find((file) => file.path === descriptor.image.packaging);
-    const packagingURL = new URL(packaging.path, base);
-    const metadata = await localFetch(packagingURL, { signal });
-    checkKitResponse(metadata, packagingURL);
-    const packagingBytes = await readBounded(metadata, { exact: packaging.size });
-    if (await sha256(packagingBytes) !== packaging.sha256) throw loadError('integrity', 'The packaging digest does not match the descriptor.');
-    checkPackaging(descriptor, JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(packagingBytes)));
+    checkPackaging(descriptor, await metadata(base, url ? packaging.path : objectKey(packaging).key, packaging, cache, signal));
 
-    const sessionOptions = Object.freeze({ distribution: pin, mirror: base.href, cache: false, worker });
+    const sessionOptions = Object.freeze(url ? { distribution: pin, mirror: base.href, cache, worker } :
+      { distribution: descriptor, mirror: (file) => new URL(objectKey(file).key, base), cache, worker });
     const offline = site.assetBase(scope, { ...selected, assets: 'cache-only' });
     const records = [{ path: 'distribution.json', size: pin.size }, ...descriptor.files];
     let released = false;
-    function usable() {
+    function requireOfflineSupport() {
       if (released) throw loadError('closed', 'This preparation handle has been released.');
+      if (!url) throw loadError('unsupported', 'Saving the page offline requires a self-hosted service worker.');
     }
     async function offlineStatus() {
-      usable();
+      requireOfflineSupport();
       const status = await localFetch(new URL(site.namespace + 'shell', scope));
       if (!status.ok) throw loadError('storage', 'The controlling service worker could not check the offline shell.');
       const missing = await status.json();
@@ -173,7 +196,7 @@ export async function prepareDistribution(options = {}) {
       return { complete: missing.length === 0, bytes, missing };
     }
     async function saveOffline({ signal: abort } = {}) {
-      usable();
+      requireOfflineSupport();
       const saving = deadline(abort, 600000);
       try {
         saving.throwIfAborted();

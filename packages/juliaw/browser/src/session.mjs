@@ -8,7 +8,7 @@ import { WorkerLoopback } from '../host/loopback.mjs';
 import { loopbackFetch, makeLoopbackWebSocket } from './loopback-http.mjs';
 
 export { JuliaError, DESCRIPTOR_SCHEMA, HOST_CONTRACT };
-export const VERSION = '0.2.1';
+export const VERSION = '0.2.2';
 export const workerURL = new URL('./worker.mjs', import.meta.url);
 
 const PREBOOT_MESSAGES = 4096;

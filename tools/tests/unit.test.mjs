@@ -11,11 +11,26 @@ import { singleRange } from '../../packages/juliaw/browser/src/range.mjs';
 import { modulePrefix } from '../../packages/juliaw/bin/julia-distribution.mjs';
 import { planRelease } from '../edge/plan.mjs';
 import { createJulia } from '../../packages/juliaw/browser/src/session.mjs';
-import { prepareDistribution } from '../../packages/juliaw/browser/src/kit.mjs';
+import { delivery, prepareDistribution } from '../../packages/juliaw/browser/src/kit.mjs';
 
 const sample = new URL('../../distributions/julia-repl/distribution.json', import.meta.url);
 const descriptor = JSON.parse(await readFile(sample));
 const base = 'http://127.0.0.1:8000/lab/';
+
+test('delivery selection follows the module origin and preserves service worker boundaries', (t) => {
+  const page = new URL(base);
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: page });
+  t.after(() => Reflect.deleteProperty(globalThis, 'location'));
+  const cdn = 'http://127.0.0.1:8001/browser/src/kit.mjs';
+  const direct = delivery(cdn, page.origin, {});
+  assert.equal(direct.scope.href, 'http://127.0.0.1:8001/browser/');
+  assert.equal(direct.url, undefined);
+  for (const options of [{ sw: './sw.js' }, { scope: '/' }, { assets: 'cache-only' }]) {
+    assert.throws(() => delivery(cdn, page.origin, options), { code: 'contract' });
+  }
+  assert.equal(delivery(base + 'src/kit.mjs', page.origin, {}).url.href, base + 'juliaw-sw.js');
+  assert.throws(() => delivery(base + 'src/kit.mjs', page.origin, { sw: cdn }), /on this origin/);
+});
 
 test('installed selection pins mirrors, policies, and release names', () => {
   const selected = selection();
