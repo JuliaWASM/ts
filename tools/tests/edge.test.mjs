@@ -105,3 +105,38 @@ test('additional catalogues need separate approval and an explicit mirror name b
   const script = await worker.fetch(head('v1/sha256/' + 'b'.repeat(64) + '.mjs'), { DIST });
   assert.equal(script.headers.get('Content-Type'), 'text/javascript');
 });
+
+test('variant planning verifies decoded bytes, skips poor savings and reproduces the same digest', async t => {
+  const { digest, planVariants } = await import('../edge/plan.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'variants-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const objects = [];
+  for (const bytes of [Buffer.alloc(4096, 1), Buffer.from('tiny')]) {
+    const sha256 = digest(bytes);
+    const file = join(dir, sha256);
+    await writeFile(file, bytes);
+    objects.push({ key: 'v1/sha256/' + sha256 + '.wasm', sha256, size: bytes.length, file });
+  }
+  const build = async () => planVariants({ objects }, await mkdtemp(join(dir, 'run-')));
+  const { variants, wire, saved, decoded } = await build();
+  assert.equal(variants.length, 1);
+  assert.equal(variants[0].key, objects[0].key + '.gz');
+  assert.equal(decoded, 4100);
+  assert.equal(wire, variants[0].size + 4);
+  assert.equal(saved, decoded - wire);
+  assert.equal((await build()).variants[0].sha256, variants[0].sha256);
+  await writeFile(objects[0].file, Buffer.alloc(4096, 2));
+  await assert.rejects(build(), /Invalid compressed variant/);
+});
+
+test('the original client encoding takes precedence over a normalized edge header', async () => {
+  const { default: worker } = await import('../edge/worker/index.mjs');
+  const key = 'v1/sha256/' + 'a'.repeat(64) + '.wasm';
+  const DIST = { head: async key => ({ size: key.endsWith('.gz') ? 3 : 10, httpEtag: '"a"' }) };
+  for (const [client, coding] of [['identity', null], ['', null], ['br, gzip', 'gzip']]) {
+    const request = new Request(base + key, { method: 'HEAD', headers: { 'Accept-Encoding': 'gzip, br' } });
+    request.cf = { clientAcceptEncoding: client };
+    const response = await worker.fetch(request, { DIST });
+    assert.equal(response.headers.get('Content-Encoding'), coding);
+  }
+});

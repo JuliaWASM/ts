@@ -7,11 +7,12 @@ import { tmpdir } from 'node:os';
 import { parseArgs, promisify } from 'node:util';
 import { readBounded } from '../../packages/juliaw/browser/src/assets.mjs';
 import { edgeBase } from '../../packages/juliaw/browser/src/edge-layout.mjs';
-import { checkFile, planRelease } from './plan.mjs';
+import { checkFile, planRelease, planVariants } from './plan.mjs';
 
 const exec = promisify(execFile);
 const origin = 'https://reader.example';
 const usage = `node tools/edge/index.mjs <plan|upload|verify> --stage DIR --approved FILE --base URL [--bucket NAME] [--catalogue FILE]
+Use --variants-only to plan, upload (Wrangler) or verify gzip copies of published objects.
 Upload defaults to --mode wrangler and dry run. Use --apply to write, or --dry-run to print explicitly.
 S3 uses --mode s3 --endpoint URL --profile NAME. Wrangler accepts an optional --jurisdiction NAME.
 Upload --promote --apply also takes --previous-dir DIR. Verify --promote includes the channel.`;
@@ -25,18 +26,24 @@ function cacheMatches(expected, value) {
 
 function metadataMatches(row, headers) {
   return headers.get('Content-Type')?.split(';')[0].trim() === row.type &&
-    headers.get('Content-Length') === String(row.size) && !headers.has('Content-Encoding') &&
+    headers.get('Content-Length') === String(row.size) &&
+    (row.original ? headers.get('Content-Encoding') === 'gzip' && variesByEncoding(headers) : !headers.has('Content-Encoding')) &&
     headers.get('Access-Control-Allow-Origin') === '*' && headers.has('ETag') &&
     cacheMatches(row.cache, headers.get('Cache-Control'));
 }
 
-function readPublic(base, key, method = 'GET') {
-  return fetch(new URL(key, base), { method, headers: { Origin: origin, 'Accept-Encoding': 'identity' },
+function variesByEncoding(headers) {
+  return headers.get('Vary')?.toLowerCase().split(',').some((token) => token.trim() === 'accept-encoding');
+}
+
+function readPublic(base, key, method = 'GET', encoding = 'identity') {
+  return fetch(new URL(key, base), { method, headers: { Origin: origin, 'Accept-Encoding': encoding },
     redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(120000) });
 }
 
 async function verifyRow(base, row, expectedETag) {
-  const response = await readPublic(base, row.key);
+  const decoded = row.original ?? row;
+  const response = await readPublic(base, decoded.key, 'GET', row.original ? 'gzip' : 'identity');
   if (response.status !== 200 || !metadataMatches(row, response.headers) ||
       expectedETag && response.headers.get('ETag') !== expectedETag) {
     await response.body?.cancel();
@@ -46,10 +53,10 @@ async function verifyRow(base, row, expectedETag) {
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
-    if (size > row.size) throw Error(`Response exceeded the approved size for ${row.key}`);
+    if (size > decoded.size) throw Error(`Response exceeded the approved size for ${row.key}`);
     hash.update(chunk);
   }
-  if (size !== row.size || hash.digest('hex') !== row.sha256) throw Error(`Public bytes differ for ${row.key}`);
+  if (size !== decoded.size || hash.digest('hex') !== decoded.sha256) throw Error(`Public bytes differ for ${row.key}`);
 }
 
 async function verifyRange(base, row) {
@@ -149,6 +156,18 @@ async function putWithWrangler(plan, row, scratch, values) {
     }
     file = join(scratch, 'pointer.json');
     await writeFile(file, row.body);
+  } else if (row.original) {
+    const identity = await readPublic(plan.base, row.original.key, 'HEAD');
+    if (identity.status !== 200 || !metadataMatches(row.original, identity.headers) || !variesByEncoding(identity.headers)) {
+      throw Error(`Publish identity bytes and deploy the negotiating Worker first: ${row.original.key}`);
+    }
+    const current = await readPublic(plan.base, row.original.key, 'HEAD', 'gzip, identity;q=0');
+    if (current.status === 200) {
+      if (!metadataMatches(row, current.headers)) throw Error(`Existing variant metadata differs: ${row.key}`);
+      await verifyRow(plan.base, row, current.headers.get('ETag'));
+      return;
+    }
+    if (current.status !== 406) throw Error(`Could not check the variant: ${row.key} (${current.status})`);
   } else {
     const current = await readPublic(plan.base, row.key, 'HEAD');
     if (current.status === 200) {
@@ -166,6 +185,31 @@ async function putWithWrangler(plan, row, scratch, values) {
   } catch (error) {
     throw Error(`Wrangler upload failed for ${row.key} (${error.code ?? 'unknown error'})`);
   }
+}
+
+async function variantsOnly(command, plan, values) {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), 'juliaw-variants-')));
+  try {
+    const { variants, decoded, wire, saved } = await planVariants(plan, scratch);
+    if (command === 'plan') {
+      const rows = variants.map(({ key, size, sha256, original }) => ({ key, size, sha256, original: original.key }));
+      console.log(JSON.stringify({ decoded, wire, saved, variants: rows }, null, 2));
+      return;
+    }
+    console.log(`Gzip variants: ${variants.length}/${plan.objects.length}, ${decoded} -> ${wire} bytes, saved ${saved}`);
+    if (values['dry-run'] || command === 'upload' && !values.apply) {
+      console.log(`Dry run: ${command} ${plan.bucket} at ${plan.base}`);
+      for (const row of variants) {
+        console.log(`${row.key} ${row.size} sha256=${row.sha256} for ${row.original.key}`);
+      }
+      return;
+    }
+    for (const row of variants) {
+      if (command === 'verify') await verifyRow(plan.base, row);
+      else await putWithWrangler(plan, row, scratch, values);
+    }
+    console.log(`Verified or uploaded variants: ${variants.length}`);
+  } finally { await rm(scratch, { recursive: true, force: true }); }
 }
 
 async function upload(plan, values) {
@@ -217,7 +261,7 @@ async function main() {
   const { values } = parseArgs({ args, options: {
     stage: { type: 'string' }, catalogue: { type: 'string' }, approved: { type: 'string' }, base: { type: 'string' }, bucket: { type: 'string' },
     mode: { type: 'string', default: 'wrangler' }, jurisdiction: { type: 'string' }, endpoint: { type: 'string' }, profile: { type: 'string' }, 'previous-dir': { type: 'string' },
-    'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, promote: { type: 'boolean' },
+    'variants-only': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, promote: { type: 'boolean' },
   } });
   if (!['plan', 'upload', 'verify'].includes(command) || ['stage', 'approved', 'base'].some((key) => !values[key])) {
     throw Error(usage);
@@ -228,7 +272,11 @@ async function main() {
     if (values.mode === 'wrangler' && (values.endpoint || values.profile)) throw Error('Use --mode s3 with --endpoint and --profile.');
     if (values.mode === 's3' && values.jurisdiction) throw Error('Select the jurisdiction in the S3 endpoint.');
   }
+  if (values['variants-only'] && (values.promote || values.mode !== 'wrangler')) {
+    throw Error('Use --variants-only separately from promotion and S3 uploads.');
+  }
   const plan = await planRelease(values);
+  if (values['variants-only']) return variantsOnly(command, plan, values);
   if (command === 'plan') console.log(JSON.stringify(plan, null, 2));
   else if (values['dry-run'] || command === 'upload' && !values.apply) printRequests(command, plan, values);
   else if (command === 'verify') await verify(plan, values.promote);

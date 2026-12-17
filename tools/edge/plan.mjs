@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { readFile, realpath, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { createGunzip, createGzip } from 'node:zlib';
 import { validateDescriptor, checkPackaging } from '../../packages/juliaw/browser/src/descriptor.mjs';
 import { catalogue as defaults } from '../../packages/juliaw/browser/src/catalogue.mjs';
 import { DESCRIPTOR_LIMIT } from '../../packages/juliaw/browser/src/assets.mjs';
@@ -69,4 +71,32 @@ export async function planRelease({ stage, approved, base, catalogue: path, buck
       size: Buffer.byteLength(body), body, cache: mutable });
   }
   return { base, bucket, objects: [...objects.values()], descriptors, channels };
+}
+
+export async function planVariants(plan, directory) {
+  const variants = [];
+  let decoded = 0, saved = 0;
+  for (const row of plan.objects) {
+    decoded += row.size;
+    const key = row.key + '.gz';
+    const file = join(directory, key.split('/').at(-1));
+    await pipeline(createReadStream(row.file), createGzip({ level: 6 }), createWriteStream(file, { flags: 'wx' }));
+    const encoded = await identity(file);
+    if (encoded.size * 100 > row.size * 95) {
+      await rm(file);
+      continue;
+    }
+    const hash = createHash('sha256');
+    let size = 0;
+    await pipeline(createReadStream(file), createGunzip(), async (chunks) => {
+      for await (const chunk of chunks) {
+        size += chunk.length;
+        hash.update(chunk);
+      }
+    });
+    if (size !== row.size || hash.digest('hex') !== row.sha256) throw Error(`Invalid compressed variant: ${key}`);
+    variants.push({ key, file, ...encoded, type: row.type, cache: row.cache, original: row });
+    saved += row.size - encoded.size;
+  }
+  return { variants, decoded, wire: decoded - saved, saved };
 }

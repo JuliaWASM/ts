@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
-import { planRelease } from '../edge/plan.mjs';
+import { gzipSync } from 'node:zlib';
+import { digest, planRelease } from '../edge/plan.mjs';
 import { localWorker } from './worker-fixture.mjs';
 
 const stage = process.env.JULIAW_TEST_STAGE;
@@ -141,4 +142,121 @@ test('the Worker serves and verifies the planner layout from local R2', { skip: 
       '--stage', stage, '--approved', approved, '--base', worker.url]);
     assert.match(stdout, /Verified objects: 33\nVerified descriptors: 1\nVerified channels: 1/);
   });
+});
+
+test('gzip and identity have independent validators, lengths and cache entries', { skip: !module }, async (t) => {
+  const scratch = await mkdtemp(join(tmpdir(), 'juliaw-encoding-'));
+  let worker;
+  t.after(async () => {
+    await worker?.close();
+    await rm(scratch, { recursive: true, force: true });
+  });
+  const key = 'v1/sha256/' + 'a'.repeat(64) + '.wasm';
+  const plain = Buffer.alloc(8192, 42);
+  const zipped = gzipSync(plain);
+  worker = await localWorker({ bucket: 'wasm-dist', objects: [], descriptors: [], channels: [] }, scratch, module);
+  const request = (encoding, method = 'GET', headers = {}) => fetch(worker.url + key, {
+    method, headers: { 'Accept-Encoding': encoding, ...headers },
+  });
+  await worker.bucket.put(key, plain);
+  const fallback = await request('gzip');
+  assert.equal(fallback.headers.get('Vary'), 'Accept-Encoding');
+  assert.equal(fallback.headers.get('Content-Encoding'), null);
+  assert.deepEqual(Buffer.from(await fallback.arrayBuffer()), plain);
+  const identity = fallback.headers.get('ETag');
+  assert.equal((await request('gzip, identity;q=0', 'HEAD')).status, 406);
+  await worker.bucket.put(key + '.gz', zipped);
+  assert.equal((await fetch(worker.url + key + '.gz')).status, 404);
+  const preflight = await request('gzip', 'OPTIONS');
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('Vary'), 'Accept-Encoding');
+  assert.equal(preflight.headers.get('Content-Encoding'), null);
+  const head = await request('gzip', 'HEAD');
+  const etag = head.headers.get('ETag');
+  assert.ok(etag && identity && etag !== identity);
+  for (const response of [head, await request('gzip', 'GET', { 'If-None-Match': identity }), await request('br, GZip; q=0.5')]) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Vary'), 'Accept-Encoding');
+    assert.equal(response.headers.get('Content-Encoding'), 'gzip');
+    assert.equal(response.headers.get('Content-Type'), 'application/wasm');
+    assert.equal(response.headers.get('Content-Length'), String(zipped.length));
+    assert.equal(response.headers.get('ETag'), etag);
+    assert.match(response.headers.get('Cache-Control'), /no-transform/);
+    if (response === head) assert.equal(response.body, null);
+    else assert.deepEqual(Buffer.from(await response.arrayBuffer()), plain);
+  }
+  for (const encoding of ['unknown', 'identity', 'gzip;q=0, *', 'gzip;q=0.4, identity;q=1', 'gzip;q=bad']) {
+    const response = await request(encoding, 'GET', { 'If-None-Match': etag });
+    assert.equal(response.headers.get('Content-Encoding'), null);
+    assert.equal(response.headers.get('Content-Length'), String(plain.length));
+    assert.equal(response.headers.get('ETag'), identity);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), plain);
+  }
+  const match = await request('*', 'GET', { 'If-None-Match': 'W/' + etag });
+  assert.equal(match.status, 304);
+  assert.equal(match.headers.get('Vary'), 'Accept-Encoding');
+  assert.equal(match.headers.get('ETag'), etag);
+  assert.equal(match.headers.get('Content-Encoding'), 'gzip');
+  assert.equal((await request('gzip', 'HEAD', { 'If-None-Match': etag })).status, 304);
+  const range = await request('gzip', 'GET', { Range: 'bytes=1-3', 'If-Range': identity });
+  assert.equal(range.status, 206);
+  assert.equal(range.headers.get('Content-Range'), 'bytes 1-3/' + plain.length);
+  assert.equal(range.headers.get('Content-Encoding'), null);
+  assert.deepEqual(Buffer.from(await range.arrayBuffer()), plain.subarray(1, 4));
+  await worker.bucket.delete(key + '.gz');
+  const cached = await request('gzip');
+  assert.equal(cached.headers.get('Content-Encoding'), 'gzip');
+  assert.deepEqual(Buffer.from(await cached.arrayBuffer()), plain);
+});
+
+test('variant publishing uses only sidecar PUTs and verifies existing content before skipping', { skip: !module }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'juliaw-publish-'));
+  let worker;
+  t.after(async () => {
+    await worker?.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const image = { format: 'split-packaged/1', packaging: 'packaging.json', manifest: 'manifest.json',
+    module: 'test.wasm', code: { size: 0, sha256: digest('') } };
+  const assets = [
+    ['packaging', image.packaging, JSON.stringify({ ...image, version: 1, chunks: {}, carriers: {}, fs: { parts: [], files: [] } })],
+    ['manifest', image.manifest, '{}'], ['notice', 'notice.html', 'notice'.repeat(500)],
+  ];
+  const files = assets.map(([role, path, body]) => ({ role, path, size: body.length, sha256: digest(body) }));
+  const descriptor = JSON.stringify({ name: 'test', version: '1', schema: 'julia-distribution/1', image, files,
+    totalBytes: files.reduce((n, file) => n + file.size, 0), notices: ['notice.html'], launch: { args: [] },
+    julia: { version: '1' }, target: 'wasm32-wasip1', memory: { initialPages: 0, maximumPages: null },
+    hostContract: 1, requires: ['jspi', 'crypto', 'worker', 'wasmCompile'] });
+  const pin = { version: '1', sha256: digest(descriptor), size: descriptor.length };
+  pin.url = 'v1/releases/test/1/' + pin.sha256 + '/distribution.json';
+  await mkdir(join(dir, 'test'));
+  for (const [, path, body] of assets) await writeFile(join(dir, 'test', path), body);
+  await writeFile(join(dir, 'test/distribution.json'), descriptor);
+  const approved = join(dir, 'approved.json'), catalogue = join(dir, 'catalogue.json');
+  await writeFile(approved, JSON.stringify({ test: pin }));
+  await writeFile(catalogue, JSON.stringify({ test: { status: 'available', pin } }));
+  const plan = await planRelease({ stage: dir, approved, catalogue, base: 'http://127.0.0.1/' });
+  worker = await localWorker(plan, dir, module);
+  const command = (op, ...args) => exec(process.execPath, ['tools/edge/index.mjs', op, '--variants-only',
+    '--stage', dir, '--approved', approved, '--catalogue', catalogue, '--base', worker.url, ...args],
+    { env: { ...process.env, PATH: dir } });
+  const { variants } = JSON.parse((await command('plan')).stdout);
+  assert.equal(variants.length, 2);
+  assert.match((await command('upload')).stdout, /Dry run/);
+  await writeFile(join(dir, 'wrangler'), `#!/bin/sh
+set -eu
+[ "$1 $2 $3" = "r2 object put" ] && [ "$5" = "--file" ] || exit 1
+/bin/cp "$6" "$0.\${4##*/}"
+`, { mode: 0o700 });
+  await command('upload', '--apply');
+  await rm(join(dir, 'wrangler'));
+  for (const row of variants) {
+    const bytes = await readFile(join(dir, 'wrangler.' + row.key.split('/').at(-1)));
+    assert.equal(digest(bytes), row.sha256);
+    await worker.bucket.put(row.key, bytes);
+  }
+  await command('upload', '--apply');
+  await command('verify');
+  await worker.bucket.put(variants[0].key, 'wrong');
+  await assert.rejects(command('upload', '--apply'), { stderr: /Existing variant metadata differs/ });
 });

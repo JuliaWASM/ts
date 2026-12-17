@@ -3,6 +3,7 @@ import { immutable, mutable, objectTypes, validName, validSHA, validVersion } fr
 import { singleRange } from '../../../packages/juliaw/browser/src/range.mjs';
 
 const cors = {
+  Vary: 'Accept-Encoding',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
   'Access-Control-Allow-Headers': 'Range, If-Range, If-None-Match, If-Modified-Since, Cache-Control, Pragma',
@@ -15,7 +16,7 @@ function publicRoute(path, additional = '') {
   if (api !== 'v1' || extra.length) return null;
   if (group === 'sha256' && name && version === undefined) {
     const [sha, ext, ...rest] = name.split('.');
-    if (!rest.length && validSHA(sha) && Object.hasOwn(objectTypes, ext)) return { type: objectTypes[ext], policy: immutable };
+    if (!rest.length && validSHA(sha) && Object.hasOwn(objectTypes, ext)) return { type: objectTypes[ext], policy: immutable, variants: true };
   }
   if (!validName(name) || !(Object.hasOwn(catalogue, name) && catalogue[name].status === 'available' ||
       additional.split(',').includes(name))) return null;
@@ -42,12 +43,13 @@ function unchanged(request, etag) {
 function notModified(headers) {
   const result = new Headers(headers);
   result.delete('Content-Length');
-  return new Response(null, { status: 304, headers: result });
+  return new Response(null, { status: 304, headers: result, encodeBody: 'manual' });
 }
 
-function objectHeaders(object, route) {
+function objectHeaders(object, route, gzip = false) {
   return {
-    ...cors, 'Content-Type': route.type, 'Cache-Control': route.policy, ETag: object.httpEtag,
+    ...cors, ...(gzip && { 'Content-Encoding': 'gzip' }),
+    'Content-Type': route.type, 'Cache-Control': route.policy, ETag: object.httpEtag,
     'Accept-Ranges': 'bytes', 'Content-Length': String(object.size),
   };
 }
@@ -56,27 +58,50 @@ function encoded(object) {
   return object.httpMetadata?.contentEncoding !== undefined;
 }
 
-async function serve(request, bucket, key, route, ctx) {
+function negotiate(request) {
+  // The edge can normalize Accept-Encoding before invoking the Worker.
+  const value = request.cf?.clientAcceptEncoding ?? request.headers.get('Accept-Encoding') ?? '';
+  const weights = new Map();
+  for (const item of value.toLowerCase().split(',')) {
+    const [coding, ...params] = item.trim().split(/\s*;\s*/);
+    const quality = /^q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.exec(params.join(';'));
+    weights.set(coding, params.length ? Number(quality?.[1] ?? 0) : 1);
+  }
+  const gzip = weights.get('gzip') ?? weights.get('*') ?? 0;
+  const identity = weights.get('identity') ?? (weights.get('*') === 0 ? 0 : 1);
+  return { preferGzip: gzip > 0 && gzip >= (weights.get('identity') ?? 0), identity: identity > 0 };
+}
+
+function representation(response, gzip) {
+  if (!gzip) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Content-Encoding', 'gzip');
+  return new Response(response.body, { headers, encodeBody: 'manual' });
+}
+
+async function serve(request, bucket, key, route, ctx, gzip = false) {
   const head = request.method === 'HEAD';
   const range = request.headers.get('Range');
   const cacheable = route.policy === immutable && !head && !range;
-  const cacheKey = new Request(request.url);
+  // Cache raw bytes separately, adding the coding only on the outgoing response.
+  const cacheKey = new Request(request.url + (gzip ? '?encoding=gzip' : '?encoding=identity'));
   if (cacheable) {
     const cached = await caches.default.match(cacheKey).catch(() => undefined);
     if (cached) {
-      if (!unchanged(request, cached.headers.get('ETag'))) return cached;
-      await cached.body?.cancel();
-      return notModified(cached.headers);
+      const response = representation(cached, gzip);
+      if (!unchanged(request, response.headers.get('ETag'))) return response;
+      await response.body?.cancel();
+      return notModified(response.headers);
     }
   }
 
   if (head || range) {
     const meta = await bucket.head(key);
-    if (!meta) return empty(404);
+    if (!meta) return null;
     if (encoded(meta)) return empty(502);
-    const headers = objectHeaders(meta, route);
+    const headers = objectHeaders(meta, route, gzip);
     if (unchanged(request, meta.httpEtag)) return notModified(headers);
-    if (head) return new Response(null, { headers });
+    if (head) return new Response(null, { headers, encodeBody: 'manual' });
     const ifRange = request.headers.get('If-Range');
     const requested = !ifRange || ifRange === meta.httpEtag ? singleRange(range, meta.size) : null;
     if (requested?.unsatisfiable) return empty(416, {
@@ -95,19 +120,18 @@ async function serve(request, bucket, key, route, ctx) {
   }
 
   const object = await bucket.get(key);
-  if (!object) return empty(404);
+  if (!object) return null;
   if (encoded(object)) {
     await object.body.cancel();
     return empty(502);
   }
-  const headers = objectHeaders(object, route);
-  if (unchanged(request, headers.ETag)) {
+  if (unchanged(request, object.httpEtag)) {
     await object.body.cancel();
-    return notModified(headers);
+    return notModified(objectHeaders(object, route, gzip));
   }
-  const response = new Response(object.body, { headers });
+  const response = new Response(object.body, { headers: objectHeaders(object, route) });
   if (cacheable) ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
-  return response;
+  return representation(response, gzip);
 }
 
 export default {
@@ -119,7 +143,15 @@ export default {
     const key = url.pathname.slice(1);
     try {
       if (request.method === 'OPTIONS') return empty(await DIST.head(key) ? 204 : 404);
-      return await serve(request, DIST, key, route, ctx);
+      if (route.variants && !request.headers.has('Range')) {
+        const { preferGzip, identity } = negotiate(request);
+        if (preferGzip) {
+          const response = await serve(request, DIST, key + '.gz', route, ctx, true);
+          if (response) return response;
+        }
+        if (!identity) return empty(406);
+      }
+      return await serve(request, DIST, key, route, ctx) ?? empty(404);
     } catch {
       return empty(502);
     }
