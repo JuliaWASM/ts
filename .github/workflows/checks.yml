@@ -21,6 +21,7 @@ jobs:
       - run: npm run check:host
       - run: npm run check:distributions
       - run: npm test
+      - run: npm run test:node
       - run: npm run test:edge
       - run: npm run test:types
       - run: npm run test:pack

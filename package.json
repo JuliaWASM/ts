@@ -15,6 +15,8 @@
     "test:worker": "node --test tools/tests/worker.test.mjs",
     "test:types": "tsc -p tools/tests/tsconfig.json",
     "test:pack": "node tools/tests/pack.mjs",
+    "test:node": "node --test tools/tests/node.test.mjs",
+    "test:node-repl": "node tools/tests/node-repl.mjs",
     "check:host": "node tools/host-sync.mjs",
     "check:distributions": "node tools/check-distributions.mjs",
     "test:browser": "node tools/tests/browser.mjs",
