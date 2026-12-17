@@ -7,6 +7,7 @@ import { DESCRIPTOR_SCHEMA, HOST_CONTRACT, JuliaError, TARGETS, mirrorBase } fro
 import { releaseMirror } from './assets.mjs';
 import { WorkerLoopback } from '../host/loopback.mjs';
 import { loopbackFetch, makeLoopbackWebSocket } from './loopback-http.mjs';
+import { FILE_OPS, MAX_FILE } from './guest-files.mjs';
 
 export { JuliaError, DESCRIPTOR_SCHEMA, HOST_CONTRACT };
 export const VERSION = '0.2.2';
@@ -201,6 +202,14 @@ class Session {
       flush: () => this.#store('flush'),
       status: () => this.#store('status'),
       exportHome: () => this.#store('export'),
+      writeFile: (path, data) => this.#store('write', { path,
+        data: data instanceof Uint8Array && data.byteLength !== data.buffer.byteLength ? data.slice() : data }),
+      remove: (path) => this.#store('remove', { path }),
+      mkdir: (path) => this.#store('mkdir', { path }),
+      rename: (from, to) => this.#store('rename', { path: from, to }),
+      stat: (path) => this.#store('stat', { path }),
+      readdir: (path) => this.#store('readdir', { path }),
+      readFile: (path) => this.#store('read', { path }),
     });
   }
 
@@ -275,12 +284,16 @@ class Session {
     }
   }
 
-  #store(op) {
+  #store(op, fields = {}) {
     if (this.#state !== 'ready') return Promise.reject(new JuliaError('closed', `no running session (${this.#state})`, { stage: 'store' }));
+    if (Object.hasOwn(FILE_OPS, op) && !FILE_OPS[op](fields)) {
+      return Promise.reject(new JuliaError('contract', `invalid arguments to fs.${op}: absolute paths without . or .. parts, data a string or Uint8Array up to ${MAX_FILE} bytes`, { stage: 'store' }));
+    }
     return new Promise((resolve, reject) => {
       const id = ++this.#nextStore;
       this.#stores.set(id, { resolve, reject });
-      this.#worker.postMessage({ type: 'store', op, id });
+      try { this.#worker.postMessage({ type: 'store', op, id, ...fields }); }
+      catch (error) { this.#stores.delete(id); reject(error); }
     });
   }
 

@@ -9,6 +9,9 @@ await probe(descriptor, { mirror: new URL('/mirror/', location.href) });
 const session = createJulia({ distribution: descriptor, mirror: '/mirror/', terminal: null });
 session.on('output', ({ bytes, fd }) => console.log(new TextDecoder().decode(bytes), fd));
 await session.boot();
+await session.fs.writeFile('/home/web/input.jl', 'square(x) = x^2\n');
+const entries: [string, 'file' | 'directory' | 'symlink' | 'other'][] | null = await session.fs.readdir('/home/web');
+if (entries?.some(([name, type]) => name === 'input.jl' && type === 'file')) console.log(await session.fs.readFile('/home/web/input.jl'));
 if (descriptor.features?.server) {
   const server = session.server({ socketPath: url => url.pathname, beforeMessage: () => session.fs.flush() });
   await server.fetch(new URL("/ping", location.href));
