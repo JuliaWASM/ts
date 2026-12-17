@@ -21,7 +21,7 @@ npm run test:browser -- --stage "$JULIAW_TEST_STAGE" --xterm "$XTERM_DIR" \
   --chromium "$CHROMIUM" --firefox "$FIREFOX"
 ```
 
-The Node fixture packs and installs the core package offline, runs both bins against a loopback mirror and exercises a pseudo-terminal. Keep the shell alive during signal tests so a terminal hangup cannot hide a surviving runner. Allow 3 GB of temporary space. For manual use from this checkout, run `node packages/juliaw/bin/juliaw.mjs`. Its first launch downloads 722 MB. To test offline, populate `--dir DIR` from a loopback mirror first.
+The Node fixture packs and installs the core package offline, runs both bins against a loopback mirror and exercises a pseudo-terminal. Keep the shell alive during signal tests so a terminal hangup cannot hide a surviving runner. With JULIAW_MINIFLARE set it also checks gzip transfers, a hard kill, resume and offline use. Allow 4 GB of temporary space. For manual use from this checkout, run `node packages/juliaw/bin/juliaw.mjs`. Its first launch downloads about 184 MB with gzip or 722 MB without. To test offline, populate `--dir DIR` from a loopback mirror first.
 
 ## Release invariants
 

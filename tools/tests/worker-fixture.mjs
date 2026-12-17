@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { once } from 'node:events';
 import { join } from 'node:path';
 import { get } from 'node:http';
 import { Transform, pipeline } from 'node:stream';
@@ -46,6 +47,7 @@ export async function serveWorkerMirrors(plan, scratch, module) {
   const worker = await localWorker(plan, scratch, module);
   const requests = [];
   const corrupt = new Set();
+  const stallAfter = new Map();
 
   function proxy(prefix) {
     return listen(async (req, res) => {
@@ -58,8 +60,23 @@ export async function serveWorkerMirrors(plan, scratch, module) {
           headers: { ...req.headers, host: new URL(worker.url).host } }, resolve).on('error', reject);
       });
       entry.encoding = body.headers['content-encoding'];
-      body.on('data', chunk => { entry.bytes += chunk.length; });
+      entry.range = req.headers.range;
+      entry.status = body.statusCode;
       res.writeHead(body.statusCode, body.headers);
+      const limit = stallAfter.get(key);
+      if (limit) {
+        for await (const chunk of body) {
+          const bytes = chunk.subarray(0, limit - entry.bytes);
+          entry.bytes += bytes.length;
+          res.write(bytes);
+          if (entry.bytes === limit) {
+            await once(res, 'close');
+            break;
+          }
+        }
+        return res.end();
+      }
+      body.on('data', chunk => { entry.bytes += chunk.length; });
       if (!corrupt.has(key) || !prefix) return pipeline(body, res, () => {});
       let first = true;
       const damage = new Transform({
@@ -76,7 +93,7 @@ export async function serveWorkerMirrors(plan, scratch, module) {
   try {
     primary = await proxy('');
     replica = await proxy('replica/');
-    return { url: primary.url, replica: replica.url, requests, corrupt, async close() {
+    return { url: primary.url, replica: replica.url, requests, corrupt, stallAfter, async close() {
       await Promise.all([primary.close(), replica.close()]);
       await worker.close();
     } };

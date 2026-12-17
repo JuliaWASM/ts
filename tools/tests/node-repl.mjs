@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { planRelease } from '../edge/plan.mjs';
+import { planRelease, planVariants } from '../edge/plan.mjs';
 import { serveMirror } from '../serve.mjs';
+import { serveWorkerMirrors } from './worker-fixture.mjs';
 
 const stage = process.env.JULIAW_TEST_STAGE;
 if (!stage) throw Error('Set JULIAW_TEST_STAGE to a verified stage containing julia-repl/');
@@ -33,6 +35,56 @@ async function tty(action, command) {
   console.log(action, stdout.trim());
 }
 
+async function gzipMirror(module) {
+  const { variants, wire, decoded } = await planVariants(plan, cwd);
+  assert.equal(variants.length, plan.objects.length);
+  const mirror = await serveWorkerMirrors({ ...plan, variants }, cwd, module);
+  const dir = join(cwd, 'gzip');
+  const args = ['--mirror', mirror.url, '--dir', dir];
+  const total = wire + plan.descriptors[0].size;
+  const bytes = () => mirror.requests.reduce((sum, entry) => sum + entry.bytes, 0);
+  try {
+    await pipe([...npx, ...args], '1+1\n', '2\n');
+    assert.deepEqual(mirror.requests.map(r => r.key), [plan.descriptors[0].key, ...variants.map(v => v.key)]);
+    assert(mirror.requests.every(r => r.method === 'GET' && r.status === 200 && !r.encoding));
+    assert.equal(bytes(), total);
+    console.log(`Cold: ${mirror.requests.length} GETs, ${bytes()} wire bytes, ${decoded + plan.descriptors[0].size} decoded`);
+
+    await rm(dir, { recursive: true });
+    mirror.requests.length = 0;
+    const offset = 1 << 20;
+    const target = variants.find(v => v.size > offset);
+    mirror.stallAfter.set(target.key, offset);
+    const part = join(dir, 'objects', target.original.sha256 + '.gz.part');
+    const started = performance.now();
+    const run = exec(process.execPath, [join(cwd, 'node_modules/.bin/juliaw'), ...args], options);
+    const killed = assert.rejects(run, { signal: 'SIGKILL' });
+    try {
+      const deadline = performance.now() + 30000;
+      while ((await stat(part).catch(() => null))?.size !== offset) {
+        assert(performance.now() < deadline, 'Timed out waiting for compressed prefix');
+        await delay(20);
+      }
+    } finally { run.child.kill('SIGKILL'); }
+    await killed;
+    console.log(`Killed installed CLI in ${Math.round(performance.now() - started)} ms`);
+    mirror.stallAfter.clear();
+    const before = bytes();
+    const next = mirror.requests.length;
+    await pipe([...scoped, ...args], '1+1\n', '2\n');
+    const resumed = mirror.requests[next];
+    assert.equal(resumed.key, target.key);
+    assert.equal(resumed.range, `bytes=${offset}-`);
+    assert.equal(resumed.status, 206);
+    assert.equal(resumed.bytes, target.size - offset);
+    assert.equal(bytes(), total);
+    console.log(`SIGKILL after ${before} bytes, ${resumed.range} returned 206, ${bytes() - before} bytes on restart`);
+  } finally { await mirror.close(); }
+  await pipe([...npx, ...args], '1+1\n', '2\n');
+  console.log('Offline with Worker stopped');
+  await rm(dir, { recursive: true });
+}
+
 try {
   const packed = await exec('npm', ['pack', '--offline', '--ignore-scripts', '--json', '--pack-destination', cwd,
     '--workspace', '@julialang/juliaw']);
@@ -44,6 +96,7 @@ try {
   const pin = await exec('npx', ['--offline', 'julia-distribution', 'pin', descriptor], options);
   assert.equal(JSON.parse(pin.stdout).sha256, plan.descriptors[0].sha256);
   console.log(`Installed ${build.filename}, checked both bins`);
+  if (process.env.JULIAW_MINIFLARE) await gzipMirror(process.env.JULIAW_MINIFLARE);
 
   const mirror = await serveMirror(plan);
   const args = ['--mirror', mirror.url, '--dir', cache];
