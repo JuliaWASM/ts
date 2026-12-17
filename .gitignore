@@ -2,3 +2,5 @@ node_modules/
 *.tgz
 coverage/
 .storybook-out/
+/packages/juliaw/browser/cdn-worker.mjs
+/packages/juliaw/browser/cdn-loader.js

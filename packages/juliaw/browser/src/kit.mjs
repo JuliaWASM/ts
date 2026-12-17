@@ -1,3 +1,4 @@
+import * as cdnSite from './site.mjs';
 import { createJulia, probe, JuliaError } from './session.mjs';
 import { checkPackaging } from './descriptor.mjs';
 import { objectKey, validateRelease } from './edge-layout.mjs';
@@ -129,6 +130,30 @@ export function delivery(moduleURL, pageOrigin, options) {
   return { scope: new URL('../', url) };
 }
 
+const workerPin = {"size":207921,"sha256":"00ebeb676a41c27fdedab7a8a31a00215620f78b8b4a0ef50dc7820d0cbb5296"};
+
+async function verifiedWorker(scope, signal) {
+  const url = new URL('cdn-worker.mjs', scope);
+  let bytes;
+  try {
+    const response = await fetch(url, { signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
+    if (response.status !== 200 || response.headers.has('Content-Range')) {
+      await response.body?.cancel();
+      throw new Error(`HTTP ${response.status}`);
+    }
+    bytes = await readBounded(response, { exact: workerPin.size });
+  } catch (error) {
+    throw loadError(error.integrity ? 'integrity' : 'network', `Could not load the Julia worker: ${error.message}`);
+  }
+  if (await sha256(bytes) !== workerPin.sha256) throw loadError('integrity', 'Julia worker digest mismatch.');
+  const source = new Blob([bytes], { type: 'text/javascript' });
+  return () => {
+    const blob = URL.createObjectURL(source);
+    try { return new Worker(blob, { type: 'module', name: 'julia' }); }
+    finally { setTimeout(() => URL.revokeObjectURL(blob), 0); }
+  };
+}
+
 async function metadata(base, path, file, cache, signal) {
   let bytes;
   if (cache) {
@@ -154,7 +179,7 @@ export async function prepareDistribution(options = {}) {
     }
     const { url, scope } = delivery(import.meta.url, location.origin, options);
     const siteURL = new URL('src/site.mjs', scope);
-    const site = await wait(import(/* @vite-ignore */ siteURL.href), signal);
+    const site = url ? await wait(import(/* @vite-ignore */ siteURL.href), signal) : cdnSite;
     const selected = site.selection(options);
     if (url) {
       if (!navigator.serviceWorker) throw loadError('unsupported', 'Self-hosted Julia requires service workers.');
@@ -163,7 +188,7 @@ export async function prepareDistribution(options = {}) {
     }
     const base = url ? site.assetBase(scope, selected) : new URL(site.mirrorList[selected.mirrorID]);
     const cache = url ? false : Object.freeze({ name: 'juliaw:cdn:v1', prune: false });
-    const worker = new URL('src/worker.mjs', scope).href;
+    const worker = url ? new URL('src/worker.mjs', scope).href : await verifiedWorker(scope, signal);
     const path = url ? 'distribution.json' : selected.pin.url;
     const pin = Object.freeze({ size: selected.pin.size, sha256: selected.pin.sha256, url: new URL(path, base).href });
     const descriptor = deepFreeze(validateRelease(await metadata(base, path, pin, cache, signal), selected.pin));

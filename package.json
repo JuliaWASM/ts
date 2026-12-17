@@ -20,10 +20,12 @@
     "check:host": "node tools/host-sync.mjs",
     "check:distributions": "node tools/check-distributions.mjs",
     "test:browser": "node tools/tests/browser.mjs",
+    "update:cdn": "node tools/build-cdn.mjs --update",
     "test:cdn": "node tools/tests/cdn.mjs",
     "example": "node tools/serve.mjs"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "typescript": "5.9.3"
   }
 }

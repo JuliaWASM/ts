@@ -43,7 +43,7 @@ async function check(browser, expected = '2', selector = '#result') {
 
 let app, cdn;
 try {
-  const { stdout } = await exec('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', temp,
+  const { stdout } = await exec('npm', ['pack', '--json', '--pack-destination', temp,
     '--workspace', '@julialang/juliaw', '--workspace', '@julialang/repl']);
   const [{ version }] = JSON.parse(stdout);
   const exact = unpkg.replace('@0.2/', '@' + version + '/');
@@ -53,18 +53,42 @@ try {
   await exec('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...archives], { cwd: temp });
   const packages = join(temp, 'node_modules/@julialang');
   const core = join(packages, 'juliaw/browser');
+  const npmExact = 'npm/' + exact;
+  const remote = 'https://wasm-dist.julialang.workers.dev/';
+  const digest = bytes => 'sha256-' + createHash('sha256').update(bytes).digest('base64');
+  const entry = await text(join(core, 'juliaw.js'));
+  const loader = await text(join(core, 'cdn-loader.js'));
+  const localLoader = loader.replace(remote, mirror.url);
+  const localEntry = entry.replace(digest(loader), digest(localLoader));
   const site = join(core, 'juliaw-site.js');
-  await writeFile(site, (await text(site)).replace('https://wasm-dist.julialang.workers.dev/', mirror.url));
+  await writeFile(site, (await text(site)).replace(remote, mirror.url));
   const lab = join(temp, 'public/lab');
   await cp(core, lab, { recursive: true });
+  let fault;
   const requests = [];
   cdn = await listen(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     const path = req.url.slice(1);
     requests.push(path);
+    if (fault === 'loader' && path === prefix + 'cdn-loader.js') {
+      res.setHeader('Content-Type', 'text/javascript');
+      return res.end(localLoader + '\nwindow.unverified = true;');
+    }
+    if (fault && path === prefix + 'cdn-worker.mjs') {
+      if (fault === 'redirect') return res.writeHead(302, { Location: '/redirect-target' }).end();
+      const bytes = await readFile(join(core, path.slice(prefix.length)));
+      bytes[0] ^= 1;
+      res.setHeader('Content-Type', 'text/javascript');
+      return res.end(bytes);
+    }
+    if (path === 'redirect-target') return file(res, core, 'cdn-worker.mjs');
     if (path === unpkg + 'juliaw.js') return res.writeHead(302, { Location: '/' + exact + 'juliaw.js' }).end();
-    for (const root of [prefix, exact, github]) {
+    for (const root of [prefix, exact, github, npmExact]) {
+      if (root === prefix && (path === root + 'juliaw.js' || path === root + 'cdn-loader.js')) {
+        res.setHeader('Content-Type', 'text/javascript');
+        return res.end(path.endsWith('juliaw.js') ? localEntry : localLoader);
+      }
       if (path.startsWith(root)) return file(res, core, path.slice(root.length));
     }
     if (path === 'npm/@julialang/repl@0.2/src/index.mjs') return file(res, packages, 'repl/src/index.mjs');
@@ -73,6 +97,7 @@ try {
   });
   const [, page, terminal] = (await text('README.md')).split('```html\n');
   const html = page.split('```')[0];
+  const sri = html.replace(prefix, npmExact).replace('src="' + origin, `integrity="${digest(entry)}" crossorigin="anonymous" src="${origin}`);
   const widget = values.xterm && terminal.split('```')[0];
   if (widget) {
     await cp(join(packages, 'repl/src/index.mjs'), join(lab, 'repl.mjs'));
@@ -116,15 +141,16 @@ try {
     }
     if (values.next && path.startsWith('next/')) return file(res, join(temp, 'next/out'), path.slice(5) || 'index.html');
     if (path.startsWith('lab/')) return file(res, lab, path.slice(4) || 'index.html');
-    const variants = new Map([['', html], ['widget', widget], ['unpkg', html.replace(prefix, unpkg)],
+    const variants = new Map([['', html], ['sri', sri], ['blocked', html], ['widget', widget], ['unpkg', html.replace(prefix, unpkg)],
       ['github', html.replace(prefix, github)]]);
     if (!variants.get(path)) return res.writeHead(404).end();
     res.setHeader('Content-Type', 'text/html');
     const content = variants.get(path).replaceAll(origin, cdn.url);
     const hashes = [...content.matchAll(/<script [^>]*>([^<]+)<\/script>/g)]
       .map(([, body]) => "'sha256-" + createHash('sha256').update(body).digest('base64') + "'").join(' ');
+    const worker = cdn.url + (path === 'unpkg' ? exact : ['github', 'sri'].includes(path) ? npmExact : prefix) + 'cdn-worker.mjs';
     res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${cdn.url} ${hashes}; ` +
-      `worker-src blob: ${cdn.url}; connect-src 'self' ${mirror.url} ${cdn.url}; style-src 'self' 'unsafe-inline' ${cdn.url}`);
+      `worker-src blob:; connect-src 'self' ${mirror.url} ${path === 'blocked' ? '' : worker}; style-src 'self' 'unsafe-inline' ${cdn.url}`);
     res.end(content);
   });
   for (const engine of ['chromium', 'firefox']) {
@@ -136,7 +162,7 @@ try {
       requests.length = mirror.requests.length = 0;
       await browser.visit(app.url);
       await check(browser);
-      assert(requests.includes(prefix + 'src/worker.mjs'));
+      assert.deepEqual(requests, ['juliaw.js', 'cdn-loader.js', 'cdn-worker.mjs'].map(file => prefix + file));
       assert.deepEqual(await browser.eval(async url => {
         const { describe, probe } = await import(url);
         const { assets: { options } } = await window.juliaw;
@@ -152,10 +178,29 @@ try {
       assert.equal(await browser.eval(() => crossOriginIsolated), false);
       assert.equal(await browser.eval(async () => (await window.juliaw).assets.saveOffline().catch(e => e.code)), 'unsupported');
       const cold = mirror.requests.length;
+      await browser.visit(app.url + 'blocked');
+      assert.equal(await browser.eval(() => window.juliaw.catch(e => e.code)), 'network');
+      console.log(engine, 'CSP without the worker fetch URL blocked startup');
+      fault = 'loader';
+      await browser.visit(app.url);
+      assert.equal(await browser.eval(() => window.juliaw.catch(e => e.code)), 'worker');
+      assert.equal(await browser.eval(() => window.unverified === true), false);
+      for (fault of ['redirect', 'tamper']) {
+        await browser.visit(app.url);
+        assert.equal(await browser.eval(() => window.juliaw.then(() => 'accepted', e => e.code)),
+          fault === 'tamper' ? 'integrity' : 'network');
+        assert(!requests.includes('redirect-target'));
+      }
+      fault = undefined;
+      console.log(engine, 'refused tampered loader, redirecting and tampered workers');
       await browser.reload();
       await check(browser);
       assert.equal(mirror.requests.length, cold);
       console.log(engine, 'CDN printed 2 twice, mirror requests:', cold, 'cold, 0 warm');
+      await browser.visit(app.url + 'sri');
+      await check(browser);
+      assert.equal(mirror.requests.length, cold);
+      console.log(engine, 'unmodified archive with entry SRI printed 2');
       if (engine === 'chromium') {
         for (const path of ['unpkg', 'github']) {
           await browser.visit(app.url + path);

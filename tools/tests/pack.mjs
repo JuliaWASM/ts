@@ -9,7 +9,7 @@ import { kitFiles } from '../../packages/juliaw/browser/src/kit-files.mjs';
 const exec = promisify(execFile);
 const temp = await mkdtemp(join(tmpdir(), 'juliaw-pack-'));
 try {
-  const { stdout } = await exec('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', temp,
+  const { stdout } = await exec('npm', ['pack', '--json', '--pack-destination', temp,
     '--workspace', '@julialang/juliaw', '--workspace', '@julialang/repl']);
   const builds = JSON.parse(stdout);
   assert.deepEqual(builds.map(({ name }) => name), ['@julialang/juliaw', '@julialang/repl']);
@@ -19,6 +19,7 @@ try {
       'bin/juliaw.mjs', 'node/cache.mjs', 'node/launch.mjs',
       ...['HOST.json', 'LICENSE.md', 'image-data-node.mjs', 'image-data.mjs', 'instance.mjs', 'julia.mjs',
         'kernel.mjs', 'launcher.sh', 'node.mjs', 'run.mjs', 'seed-inputs.mjs', 'wasi.mjs'].map((file) => 'node/host/' + file),
+      'browser/cdn-loader.js', 'browser/cdn-worker.mjs',
       ...kitFiles.map((file) => 'browser/' + file),
       ...['HOST.json', 'LICENSE.md', 'wasm-host.json'].map((file) => 'browser/host/' + file),
       ...['index.d.ts', 'descriptor.d.ts', 'osc.d.ts', 'script.d.ts', 'script.mjs'].map((file) => 'browser/src/' + file),

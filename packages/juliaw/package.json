@@ -21,6 +21,7 @@
   },
   "types": "./browser/src/index.d.ts",
   "bin": { "juliaw": "bin/juliaw.mjs", "julia-distribution": "bin/julia-distribution.mjs" },
+  "scripts": { "prepack": "node ../../tools/build-cdn.mjs" },
   "files": ["browser/", "bin/", "node/", "schema/", "README.md", "PROTOCOL.md", "LICENSE.md", "NOTICE.md"],
   "engines": { "node": ">=24" },
   "sideEffects": ["./browser/juliaw.js", "./browser/juliaw-sw.js", "./browser/src/worker.mjs"]
