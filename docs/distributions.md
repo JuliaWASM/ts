@@ -89,7 +89,7 @@ The recipe prepares a launcher and invokes `julia-wasm-repl-image` with `--compi
 
 ## Node 24 distribution tools
 
-The published 0.1.0 CLI supports the REPL. Server support is pending release in 0.2.0. Use the CLI from this checkout for server recipes. For a **new** distribution, install `@julialang/juliaw` and supply the matching staged image and source recipe. Keep the output directory separate. To reproduce the existing REPL **use its [original producer](R2.md#stage-the-first-release)**.
+The builder command is `julia-distribution`. It supports server recipes from 0.2.0. Starting in 0.2.1, `npx @julialang/juliaw` launches the [terminal REPL](../packages/juliaw/README.md#run-julia-in-your-terminal). For a **new** distribution, install `@julialang/juliaw` and supply the matching staged image and source recipe. Keep the output directory separate. To reproduce the existing REPL **use its [original producer](R2.md#stage-the-first-release)**.
 
 ```sh
 node_modules/.bin/julia-distribution build source.json --image ./image --out ./dist

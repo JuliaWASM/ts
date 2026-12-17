@@ -1,4 +1,10 @@
-# Run Julia in a web page
+# Run Julia in WebAssembly
+
+## Run Julia in your terminal
+
+On Node 24, run [`npx @julialang/juliaw`](packages/juliaw/README.md#run-julia-in-your-terminal) to download the pinned REPL (722 MB) and start Julia.
+
+## Run Julia in a web page
 
 Julia runs as WebAssembly in a dedicated Web Worker in the visitor’s tab. Run a command, attach a terminal, or send code from an editor. The site serves JavaScript and the browser downloads Julia from a mirror. A service worker can save both for offline use.
 
@@ -19,7 +25,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory "$site"
 
 Open [http://127.0.0.1:8000/lab/](http://127.0.0.1:8000/lab/). **Starting Julia…** changes to **2**. The loader starts an invisible interactive Julia session (the REPL). At the first prompt, `main.mjs` sends `println(1+1)` and displays the result.
 
-The npm REPL example works with the published 0.1.0 kit. Server distributions require 0.2.0, currently in this checkout. Run `npm install @julialang/juliaw` and follow the [two-file website example](docs/hosting.md#add-julia-to-your-website).
+The npm REPL example works with the 0.1.0 kit or later. Server distributions require 0.2.0 or later. Run `npm install @julialang/juliaw` and follow the [two-file website example](docs/hosting.md#add-julia-to-your-website).
 
 ## Choose a distribution
 

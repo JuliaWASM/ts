@@ -9,6 +9,7 @@ Start at the repository root with Node 24 and `npm ci`. For the CI install use `
 | Script tag, site settings, offline storage | [browser/](../packages/juliaw/browser/) with `juliaw.js`, `juliaw-site.js`, `juliaw-sw.js` and `src/kit.mjs` | `npm run check:host`, then browser fixture |
 | Session, worker, descriptor or public types | [src/](../packages/juliaw/browser/src/), [message protocol](../packages/juliaw/PROTOCOL.md), [schemas](../packages/juliaw/schema/) | `npm test` (unit file), `npm run test:types` |
 | Terminal attachment | [repl/src/](../packages/repl/src/), [editor](../examples/editor/) | `npm test`, `npm run test:types`, browser fixture with xterm |
+| Node launcher and cache | [CLI](../packages/juliaw/bin/juliaw.mjs), [Node runner](../packages/juliaw/node/) | `npm run test:node`, then `JULIAW_TEST_STAGE="$STAGE" npm run test:node-repl` with Python 3 |
 | Distribution recipe or pin | [catalogue](../distributions/), [CLI](../packages/juliaw/bin/julia-distribution.mjs), [installed pins](../packages/juliaw/browser/src/catalogue.mjs) | `npm run check:distributions` |
 | Mirror layout or Cloudflare Worker | [edge tools](../tools/edge/), [edge layout](../packages/juliaw/browser/src/edge-layout.mjs) | `npm run test:edge`, `npm run test:worker` with inputs below |
 | Package exports or contents | [core manifest](../packages/juliaw/package.json), [peer manifest](../packages/repl/package.json), [package fixture](../tools/tests/pack.mjs) | `npm run test:pack`, `python3 tools/privacy-check.py` |
@@ -31,13 +32,13 @@ Open the printed `production/`, `plain/`, `mirror/`, `offline/` or `command/` ro
 - Review the recipe, generated descriptor, notices, pin, enabled catalogue entry and release approval together. The producer version affects the digest. A release approval must match the installed pin. Keep large files outside the checkout.
 - Keep the generic runtime here. The Pluto frontend, notebook recipes and selector belong in [JuliaPluto/plutow](https://github.com/JuliaPluto/plutow).
 
-The host snapshot licence, origin and file hashes are under [browser/host](../packages/juliaw/browser/host/). `node tools/host-sync.mjs --from "$PUBLIC_HOST_CHECKOUT" --julia "$JULIA_CHECKOUT"` compares the checked-in host files to the recorded public Git objects. Update the snapshot and host contract together if the ABI changes.
+The host snapshot licence, origin and file hashes are under [browser/host](../packages/juliaw/browser/host/) and [node/host](../packages/juliaw/node/host/). `node tools/host-sync.mjs --from "$PUBLIC_HOST_CHECKOUT" --julia "$JULIA_CHECKOUT"` compares the checked-in host files to the recorded public Git objects. Update the snapshot and host contract together if the ABI changes.
 
 ## Packages and releases
 
 Use the workspaces or install both generated tarballs for local integration. The two packages release together.
 
-- `@julialang/juliaw` includes the direct session and browser kit APIs, `./worker`, `./service-worker`, `./descriptor`, `./osc`, opt-in `./script` types, schemas, the distribution CLI, browser host, protocol, README, licence and notices.
+- `@julialang/juliaw` includes the direct session and browser kit APIs, `./worker`, `./service-worker`, `./descriptor`, `./osc`, opt-in `./script` types, schemas, the `juliaw` launcher, the `julia-distribution` builder, Node and browser hosts, protocol, README, licence and notices.
 - `@julialang/repl` includes terminal attachment code, types, README and licence. It requires the exact matching core peer. Install xterm.js separately if your app uses it.
 
 Run the checks in [CI](../.github/workflows/checks.yml) and the [browser fixture](../examples/README.md). From the root build both archives.
