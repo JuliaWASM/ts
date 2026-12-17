@@ -5,6 +5,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { cacheObject, distribution } from '../../packages/juliaw/node/cache.mjs';
 import { packageFetch } from '../../packages/juliaw/node/host/instance.mjs';
 import { digest } from '../edge/plan.mjs';
@@ -141,6 +142,83 @@ test('rejects bad status, redirects, false ranges, excess bytes and wrong hashes
     await assert.rejects(get(), message);
     await assert.rejects(readFile(path), { code: 'ENOENT' });
   }
+});
+
+const plain = Buffer.from('abcdefgh'.repeat(8192));
+const zipped = gzipSync(plain);
+const object = { sha256: digest(plain), size: plain.length };
+
+async function gzipFixture(t, respond) {
+  const calls = [];
+  const { dir, url } = await fixture(t, (req, res) => {
+    calls.push([req.url, req.headers.range]);
+    respond(req, res);
+  });
+  const path = join(dir, object.sha256);
+  const get = (signal) => cacheObject(dir, url + 'object', object, { gzip: true, signal });
+  return { dir, path, calls, get };
+}
+
+test('one direct gzip GET populates the decoded cache shared with identity clients', async (t) => {
+  const { dir, path, calls, get } = await gzipFixture(t, (_, res) => res.end(zipped));
+  assert.deepEqual(await get(), plain);
+  assert.deepEqual(await readFile(path), plain);
+  assert.deepEqual(await get(), plain);
+  assert.deepEqual(calls, [['/object.gz', undefined]]);
+  assert.deepEqual(await readdir(dir), [object.sha256]);
+  assert.equal((await stat(path)).mode & 0o777, 0o600);
+});
+
+test('interruption preserves a compressed prefix and resumes at its wire offset', async (t) => {
+  const controller = new AbortController();
+  const { dir, path, calls, get } = await gzipFixture(t, (req, res) => {
+    if (!req.headers.range) {
+      res.writeHead(200, { 'Content-Length': zipped.length });
+      res.write(zipped.subarray(0, 27));
+    } else res.writeHead(206, { 'Content-Length': zipped.length - 27,
+      'Content-Range': `bytes 27-${zipped.length - 1}/${zipped.length}` }).end(zipped.subarray(27));
+  });
+  const pending = assert.rejects(get(controller.signal), error => error.cause?.name === 'AbortError');
+  await t.waitFor(async () => (await stat(path + '.gz.part')).size === 27);
+  controller.abort();
+  await pending;
+  assert.deepEqual(await readFile(path + '.gz.part'), zipped.subarray(0, 27));
+  assert.deepEqual(await get(), plain);
+  assert.deepEqual(calls, [['/object.gz', undefined], ['/object.gz', 'bytes=27-']]);
+  assert.deepEqual(await readdir(dir), [object.sha256]);
+});
+
+test('missing or invalid gzip falls back to a resumable identity GET', async (t) => {
+  for (const reply of [
+    res => res.writeHead(404).end(),
+    res => res.end('bad gzip'),
+    res => res.end(zipped.subarray(0, -4)),
+    res => res.end(gzipSync(Buffer.alloc(plain.length))),
+    res => res.end(gzipSync(Buffer.alloc(plain.length + 1))),
+    res => res.end(gzipSync(plain.subarray(1))),
+    res => res.writeHead(206, { 'Content-Range': 'bytes 1-3/4', 'Content-Length': 3 }).end('bad'),
+    res => res.writeHead(416).end(),
+  ]) {
+    const { dir, path, calls, get } = await gzipFixture(t, (req, res) => {
+      if (req.url.endsWith('.gz')) return reply(res);
+      res.writeHead(206, { 'Content-Range': `bytes 8-${plain.length - 1}/${plain.length}` }).end(plain.subarray(8));
+    });
+    await writeFile(path + '.part', plain.subarray(0, 8));
+    await writeFile(path + '.gz.part', zipped.subarray(0, 5));
+    assert.deepEqual(await get(), plain);
+    assert.deepEqual(calls, [['/object.gz', 'bytes=5-'], ['/object', 'bytes=8-']]);
+    assert.deepEqual(await readdir(dir), [object.sha256]);
+  }
+});
+
+test('a full gzip response replaces a stale prefix and unsafe prefixes are refused', async (t) => {
+  const { path, calls, get } = await gzipFixture(t, (_, res) => res.end(zipped));
+  await symlink(path, path + '.gz.part');
+  await assert.rejects(get(), /Unsafe cache file/);
+  await rm(path + '.gz.part');
+  await writeFile(path + '.gz.part', 'stale');
+  assert.deepEqual(await get(), plain);
+  assert.deepEqual(calls, [['/object.gz', 'bytes=5-']]);
 });
 
 test('package server permits only GET and HEAD under its prefix without redirects', async (t) => {
