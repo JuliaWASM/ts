@@ -17,7 +17,7 @@ Use the [CDN or framework examples](sites.md) to start. For the self-hosted exam
 
 Use exactly one `juliaw.js` module tag. In a subsequent module await `window.juliaw`. Listen on `window` for `juliaw:progress`, `juliaw:ready` and `juliaw:error`. Their `detail` values are a progress record, the resolved object and a `JuliaError` respectively. Handle the script element’s load error separately if the loader itself is unavailable.
 
-A cross-origin module uses the CDN mode. Its `Prepared.options` include a verified descriptor and a mirror function. Keep these options together. This mode rejects `data-sw`, `data-scope` and `data-assets="cache-only"`. Both `offlineStatus()` and `saveOffline()` reject with `unsupported`. A same-origin module uses the service worker defaults below.
+A cross-origin module uses the CDN mode. Its `Prepared.options` include a verified descriptor and a mirror function. Keep these options together. With `const { options } = await prepareDistribution()`, use `describe(options.distribution, options)` or `probe(options.distribution, options)` to check the release without starting Julia. This mode rejects `data-sw`, `data-scope` and `data-assets="cache-only"`. Both `offlineStatus()` and `saveOffline()` reject with `unsupported`. A same-origin module uses the service worker defaults below.
 
 | Attribute | Default | Meaning |
 | --- | --- | --- |

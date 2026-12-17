@@ -8,8 +8,8 @@ Both ends check every message on arrival: the `type` must be one the receiver ac
 
 | Message | |
 |---|---|
-| `{type: 'describe', spec, bases}` | Read and check the descriptor; answered by `describe-result` `{descriptor}` or `{error}`. |
-| `{type: 'probe', spec or null, bases}` | Check the engine against the descriptor's `requires` (or the host contract's own list when `spec` is null); answered by `probe-result` `{support}` or `{error}`. |
+| `{type: 'describe', spec, bases, hasHooks}` | Read and check the descriptor. Both metadata requests indicate whether mirror hooks are available without invoking them. Answered by `describe-result` `{descriptor}` or `{error}`. |
+| `{type: 'probe', spec or null, bases, hasHooks}` | Check the engine against the descriptor's `requires` (or the host contract's own list when `spec` is null); answered by `probe-result` `{support}` or `{error}`. |
 | `{type: 'boot', spec, sources, hooks, options}` | Start once. `spec`: `{kind: 'url', url}`, `{kind: 'pin', url?, size, sha256}` or `{kind: 'object', descriptor}`. `sources`: `[{kind: 'base', url}]` (absolute http(s) directories) and `[{kind: 'hook', index, release?}]`, in order. The CDN loader sets `release: true` for whole files without redirects. `hooks`: the number of hook functions. `options`: `args`, `env`, `files` (strings, byte arrays, Blobs, transferred streams), `home`, `network`, `terminal`, `richDisplay`, `cache`. The worker reads the descriptor, validates it and derives the launch configuration itself. |
 | `{type: 'cancel'}` | Abort a start in progress. |
 | `{type: 'input', data}` / `{type: 'eof'}` | Standard input: a string (encoded here), a `Uint8Array` or a `Blob` (read here, in order). Queued until Julia runs: at most 4096 messages and 64 MiB. |

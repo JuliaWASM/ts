@@ -110,7 +110,8 @@ function ask(type, spec, sources, options, field) {
       if (!isObject(m[field])) return done(reject, new JuliaError('protocol', `the worker's ${type} reply is malformed`, { stage: type }));
       done(resolve, m[field]);
     };
-    worker.postMessage({ type, spec, bases: sources.filter((s) => s.kind === 'base').map((s) => s.url) });
+    worker.postMessage({ type, spec, bases: sources.filter((s) => s.kind === 'base').map((s) => s.url),
+      hasHooks: sources.some((s) => s.kind === 'hook') });
   });
 }
 
@@ -119,7 +120,7 @@ function ask(type, spec, sources, options, field) {
 export async function describe(distribution, options = {}) {
   const { sources } = mirrorSources(options.mirror);
   const spec = distributionSpec(distribution);
-  if (spec.kind === 'object' && !sources.some((s) => s.kind === 'base')) throw new JuliaError('contract', 'a descriptor object needs a mirror');
+  if (spec.kind === 'object' && !sources.length) throw new JuliaError('contract', 'a descriptor object needs a mirror');
   return ask('describe', wireSpec(spec, sources), sources, options, 'descriptor');
 }
 

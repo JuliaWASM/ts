@@ -411,7 +411,8 @@ self.onmessage = async ({ data: m }) => {
       if (m.spec !== null || m.type === 'describe') checkSpec(m.spec);
       if (!isStrings(m.bases) || m.bases.length > 64) throw protocolError('bases');
       const bases = m.bases.map((b) => mirrorBase(b));
-      const describe = () => resolveDistribution(m.spec, bases, { fetch: netFetch });
+      if (m.hasHooks !== undefined && typeof m.hasHooks !== 'boolean') throw protocolError('hasHooks');
+      const describe = () => resolveDistribution(m.spec, bases, { fetch: netFetch, hasHooks: m.hasHooks });
       if (m.type === 'describe') answer('describe-result', async () => ({ descriptor: (await describe()).descriptor }));
       else answer('probe-result', async () => {
         const requires = m.spec === null ? HOST_REQUIRES : (await describe()).descriptor.requires;

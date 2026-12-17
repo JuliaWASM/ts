@@ -137,6 +137,15 @@ try {
       await browser.visit(app.url);
       await check(browser);
       assert(requests.includes(prefix + 'src/worker.mjs'));
+      assert.deepEqual(await browser.eval(async url => {
+        const { describe, probe } = await import(url);
+        const { assets: { options } } = await window.juliaw;
+        return Promise.all([
+          describe(options.distribution, options).then(d => d.name, e => e.message),
+          probe(options.distribution, options).then(s => s.supported, e => e.message),
+        ]);
+      }, cdn.url + prefix + 'src/index.mjs'), ['julia-repl', true]);
+      console.log(engine, 'prepared options passed describe and probe');
       assert(mirror.requests.length >= 30);
       assert(mirror.requests.every(r => r.origin === new URL(app.url).origin));
       assert.equal(await browser.eval(async () => (await navigator.serviceWorker.getRegistrations()).length), 0);
