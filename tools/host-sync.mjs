@@ -34,3 +34,21 @@ const modules = ['host', 'src'].flatMap((dir) =>
     .map((file) => dir + '/' + file));
 assert.deepEqual([...kitFiles].sort(), [...modules, 'juliaw-site.js', 'juliaw-sw.js', 'juliaw.js'].sort());
 console.log(`${entries.length} pinned host files, 1 Julia contract and ${kitFiles.length} offline kit URLs verified`);
+
+const node = new URL('../node/host/', browser);
+const runner = JSON.parse(readFileSync(new URL('HOST.json', node)));
+for (const key of ['origin', 'commit', 'hostContract']) assert.equal(runner[key], snapshot[key]);
+const shared = new Set();
+for (const [file, digest] of Object.entries(runner.files)) {
+  const bytes = readFileSync(new URL(file, node));
+  assert.equal(hash(bytes), digest, file);
+  if (values.from) assert.deepEqual(bytes, execFileSync('git', ['-C', values.from, 'show', `${runner.commit}:${file}`]), file);
+  for (const [, name] of bytes.toString().matchAll(/from '\.\/([a-z-]+\.mjs)'/g)) {
+    if (!Object.hasOwn(runner.files, name)) {
+      assert(Object.hasOwn(snapshot.files, name), name);
+      shared.add(name);
+    }
+  }
+}
+assert.deepEqual(readdirSync(node).sort(), ['HOST.json', ...Object.keys(runner.files), ...shared].sort());
+console.log(`${Object.keys(runner.files).length} pinned Node host files and ${shared.size} shared entry points verified`);

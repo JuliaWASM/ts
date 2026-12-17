@@ -1,0 +1,13 @@
+{
+  "origin": "https://github.com/pankgeorg/julia-wasi-host.git",
+  "commit": "96ed33484389f603e2a3dc02f9bd06860627a6d0",
+  "hostContract": 1,
+  "files": {
+    "LICENSE.md": "e67ba4d90ec20e68ea5d6611369d0611013176fd50ae71f913e00d3f2b22531b",
+    "image-data-node.mjs": "9c17e98a13935a21b9ddc2291eeff5f792303d420eed6214279e4e1c0f5809ca",
+    "launcher.sh": "8ddfe6db270ed9c8a86b995d18f02cda9d6ac4d26b4d0aee226a2d9565bb4f14",
+    "node.mjs": "9500ec8b00f7f887b08077993773bcb21848ea6719f713b61433627aeb310806",
+    "run.mjs": "29d726fa298c4ab8e812ff20561360bd1e245d404839d926da40304dcb702776",
+    "seed-inputs.mjs": "2379ab61c78752164ac073cc111be1d2bec3b1dc50d1f4c20b8f3a97bdbfda6f"
+  }
+}
