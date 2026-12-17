@@ -217,34 +217,48 @@ test('gzip and identity have independent validators, lengths and cache entries',
   const head = await request('gzip', 'HEAD');
   const etag = head.headers.get('ETag');
   assert.ok(etag && identity && etag !== identity);
+  const meta = await copy({}, 'HEAD');
+  const direct = meta.headers.get('ETag');
   await t.test('the gzip object has its own byte offsets and validator', async () => {
     const preflight = await copy({}, 'OPTIONS');
     assert.equal(preflight.status, 204);
     assert.match(preflight.headers.get('Access-Control-Allow-Headers'), /Range, If-Range/);
-    const meta = await copy({}, 'HEAD');
     assert.equal(meta.status, 200);
     assert.equal(meta.body, null);
     assert.equal(meta.headers.get('Content-Length'), String(zipped.length));
-    const partial = await copy({ Range: 'bytes=3-', 'If-Range': etag });
+    assert.match(direct, /^"[^"]+"$/);
+    assert.notEqual(direct, etag);
+    assert.notEqual(direct, identity);
+    for (const method of ['GET', 'HEAD']) {
+      const match = await copy({ 'If-None-Match': direct }, method);
+      assert.equal(match.status, 304);
+      assert.equal(match.headers.get('ETag'), direct);
+    }
+    assert.equal((await copy({ 'If-None-Match': etag }, 'HEAD')).status, 200);
+    assert.equal((await request('gzip', 'HEAD', { 'If-None-Match': direct })).status, 200);
+    const partial = await copy({ Range: 'bytes=3-', 'If-Range': direct });
     assert.equal(partial.status, 206);
     assert.equal(partial.headers.get('Content-Range'), `bytes 3-${zipped.length - 1}/${zipped.length}`);
     assert.equal(partial.headers.get('Content-Length'), String(zipped.length - 3));
     assert.deepEqual(Buffer.from(await partial.arrayBuffer()), zipped.subarray(3));
     for (const response of [meta, partial]) {
-      assert.equal(response.headers.get('ETag'), etag);
+      assert.equal(response.headers.get('ETag'), direct);
       assert.equal(response.headers.get('Content-Type'), 'application/gzip');
       assert.equal(response.headers.get('Content-Encoding'), null);
       assert.equal(response.headers.get('Accept-Ranges'), 'bytes');
       assert.equal(response.headers.get('Access-Control-Allow-Origin'), '*');
       assert.equal(response.headers.get('Cache-Control'), 'public, max-age=31536000, immutable, no-transform');
     }
-    const full = await copy({ Range: 'bytes=3-', 'If-Range': identity });
-    assert.equal(full.status, 200);
-    assert.deepEqual(Buffer.from(await full.arrayBuffer()), zipped);
+    for (const tag of [identity, etag, 'W/' + direct]) {
+      const full = await copy({ Range: 'bytes=3-', 'If-Range': tag });
+      assert.equal(full.status, 200);
+      assert.equal(full.headers.get('ETag'), direct);
+      assert.deepEqual(Buffer.from(await full.arrayBuffer()), zipped);
+    }
     const beyond = await copy({ Range: `bytes=${zipped.length}-` });
     assert.equal(beyond.status, 416);
     assert.equal(beyond.headers.get('Content-Range'), 'bytes */' + zipped.length);
-    assert.equal(beyond.headers.get('ETag'), etag);
+    assert.equal(beyond.headers.get('ETag'), direct);
   });
   for (const response of [head, await request('gzip', 'GET', { 'If-None-Match': identity }), await request('br, GZip; q=0.5')]) {
     assert.equal(response.status, 200);
@@ -293,7 +307,8 @@ test('gzip and identity have independent validators, lengths and cache entries',
     assert.deepEqual(resumed.body, plain.subarray(1, 4));
   });
   await t.test('full range fallbacks cannot seed downstream gzip or identity cache entries', async () => {
-    for (const headers of [{ Range: 'bytes=1-3', 'If-Range': etag }, { Range: 'bytes=1-3,5-7' },
+    for (const headers of [{ Range: 'bytes=1-3', 'If-Range': etag }, { Range: 'bytes=1-3', 'If-Range': direct },
+      { Range: 'bytes=1-3,5-7' },
       { Range: 'items=1-3' }, { Range: 'bytes=' }]) {
       const cache = new Map();
       async function downstream(encoding, extra = {}) {
@@ -329,19 +344,22 @@ test('gzip and identity have independent validators, lengths and cache entries',
     await worker.bucket.delete(key + '.gz');
     assert.equal((await copy()).status, 404);
     await worker.bucket.put(key + '.gz', zipped);
-    const raw = await copy({ 'If-None-Match': identity });
+    const raw = await copy({ 'If-None-Match': etag });
     assert.equal(raw.status, 200);
+    assert.equal(raw.headers.get('ETag'), direct);
     assert.equal(raw.headers.get('Content-Type'), 'application/gzip');
     assert.equal(raw.headers.get('Content-Encoding'), null);
     assert.deepEqual(Buffer.from(await raw.arrayBuffer()), zipped);
     await worker.bucket.delete(key + '.gz');
-    const match = await copy({ 'If-None-Match': etag });
+    const match = await copy({ 'If-None-Match': direct });
     assert.equal(match.status, 304);
-    assert.equal(match.headers.get('ETag'), etag);
+    assert.equal(match.headers.get('ETag'), direct);
     assert.equal(match.headers.get('Content-Encoding'), null);
     assert.equal(match.headers.get('Content-Type'), 'application/gzip');
   });
-  const cached = await request('gzip');
+  const cached = await request('gzip', 'GET', { 'If-None-Match': direct });
+  assert.equal(cached.status, 200);
+  assert.equal(cached.headers.get('ETag'), etag);
   assert.equal(cached.headers.get('Content-Type'), 'application/wasm');
   assert.equal(cached.headers.get('Content-Encoding'), 'gzip');
   assert.deepEqual(Buffer.from(await cached.arrayBuffer()), plain);

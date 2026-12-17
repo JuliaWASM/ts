@@ -48,10 +48,14 @@ function notModified(headers) {
   return new Response(null, { status: 304, headers: result, encodeBody: 'manual' });
 }
 
+function validator(object, route) {
+  return route.directGzip ? `"gz-${object.etag}"` : object.httpEtag;
+}
+
 function objectHeaders(object, route, gzip = false) {
   return {
     ...cors, ...(gzip ? { 'Content-Encoding': 'gzip' } : { 'Accept-Ranges': 'bytes' }),
-    'Content-Type': route.type, 'Cache-Control': route.policy, ETag: object.httpEtag,
+    'Content-Type': route.type, 'Cache-Control': route.policy, ETag: validator(object, route),
     'Content-Length': String(object.size),
   };
 }
@@ -104,12 +108,12 @@ async function serve(request, bucket, key, route, ctx, gzip = false) {
     if (!meta) return null;
     if (encoded(meta)) return empty(502);
     const headers = objectHeaders(meta, fullRoute, gzip);
-    if (unchanged(request, meta.httpEtag)) return notModified(headers);
+    if (unchanged(request, headers.ETag)) return notModified(headers);
     if (head) return new Response(null, { headers, encodeBody: 'manual' });
     const ifRange = request.headers.get('If-Range');
-    const requested = !ifRange || ifRange === meta.httpEtag ? singleRange(range, meta.size) : null;
+    const requested = !ifRange || ifRange === headers.ETag ? singleRange(range, meta.size) : null;
     if (requested?.unsatisfiable) return empty(416, {
-      'Content-Range': 'bytes */' + meta.size, 'Accept-Ranges': 'bytes', ETag: meta.httpEtag,
+      'Content-Range': 'bytes */' + meta.size, 'Accept-Ranges': 'bytes', ETag: headers.ETag,
     });
     if (requested) {
       const { start, end } = requested;
@@ -129,7 +133,7 @@ async function serve(request, bucket, key, route, ctx, gzip = false) {
     await object.body.cancel();
     return empty(502);
   }
-  if (unchanged(request, object.httpEtag)) {
+  if (unchanged(request, validator(object, fullRoute))) {
     await object.body.cancel();
     return notModified(objectHeaders(object, fullRoute, gzip));
   }
