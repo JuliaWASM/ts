@@ -10,6 +10,8 @@ const cors = {
   'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, ETag, Cache-Control, Content-Encoding',
   'Access-Control-Max-Age': '86400',
 };
+const withdrawalTTL = 60_000;
+let withdrawals;
 
 function publicRoute(path, additional = '') {
   const [, api, group, name, version, digest, file, ...extra] = path.split('/');
@@ -17,18 +19,57 @@ function publicRoute(path, additional = '') {
   if (group === 'sha256' && name && version === undefined) {
     const [sha, ext, suffix, ...rest] = name.split('.');
     if (rest.length || !validSHA(sha) || !Object.hasOwn(objectTypes, ext)) return null;
-    if (suffix === 'gz') return { type: 'application/gzip', policy: immutable, directGzip: true };
-    if (suffix === undefined) return { type: objectTypes[ext], policy: immutable, variants: true };
+    if (suffix === 'gz') return { type: 'application/gzip', policy: immutable, directGzip: true, digest: sha };
+    if (suffix === undefined) return { type: objectTypes[ext], policy: immutable, variants: true, digest: sha };
   }
   if (!validName(name) || !(Object.hasOwn(catalogue, name) && catalogue[name].status === 'available' ||
       additional.split(',').includes(name))) return null;
   if (group === 'releases' && validVersion(version) && validSHA(digest) && file === 'distribution.json') {
-    return { type: 'application/json', policy: immutable };
+    return { type: 'application/json', policy: immutable, digest };
   }
   if (group === 'channels' && version === 'stable.json' && digest === undefined) {
     return { type: 'application/json', policy: mutable };
   }
   return null;
+}
+
+async function readWithdrawals(bucket) {
+  try {
+    const object = await bucket.get('v1/withdrawn.json');
+    if (object) {
+      const list = await object.json();
+      if (!Array.isArray(list?.sha256) || !list.sha256.every(validSHA)) throw new Error('Invalid withdrawal list');
+      return new Set(list.sha256);
+    }
+    console.warn('Withdrawal list is missing');
+  } catch {
+    console.warn('Unable to read or validate withdrawal list');
+  }
+  return new Set();
+}
+
+function withdrawalDigests(bucket, ctx) {
+  if (withdrawals && Date.now() < withdrawals.expires) return withdrawals.digests;
+  const cached = { expires: Infinity, digests: readWithdrawals(bucket).finally(() => {
+    cached.expires = Date.now() + withdrawalTTL;
+  }) };
+  withdrawals = cached;
+  ctx?.waitUntil(cached.digests);
+  return cached.digests;
+}
+
+function cacheKey(url, gzip = false) {
+  const key = new URL(url);
+  key.search = gzip ? '?encoding=gzip' : '?encoding=identity';
+  return new Request(key);
+}
+
+async function evictWithdrawn(url, route) {
+  const path = url.origin + url.pathname;
+  const original = route.directGzip ? path.slice(0, -3) : path;
+  const keys = [cacheKey(original)];
+  if (route.variants || route.directGzip) keys.push(cacheKey(original, true), cacheKey(original + '.gz'));
+  await Promise.all(keys.map((key) => caches.default.delete(key).catch(() => {})));
 }
 
 function empty(status, headers) {
@@ -92,9 +133,9 @@ async function serve(request, bucket, key, route, ctx, gzip = false) {
   const fullRoute = range === null ? route : { ...route, policy: 'no-store, no-transform' };
   const cacheable = fullRoute.policy === immutable && !head;
   // Cache raw bytes separately, adding the coding only on the outgoing response.
-  const cacheKey = new Request(request.url + (gzip ? '?encoding=gzip' : '?encoding=identity'));
+  const entry = cacheKey(request.url, gzip);
   if (cacheable) {
-    const cached = await caches.default.match(cacheKey).catch(() => undefined);
+    const cached = await caches.default.match(entry).catch(() => undefined);
     if (cached) {
       const response = representation(cached, gzip);
       if (!unchanged(request, response.headers.get('ETag'))) return response;
@@ -138,7 +179,7 @@ async function serve(request, bucket, key, route, ctx, gzip = false) {
     return notModified(objectHeaders(object, fullRoute, gzip));
   }
   const response = new Response(object.body, { headers: objectHeaders(object, fullRoute) });
-  if (cacheable) ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
+  if (cacheable) ctx.waitUntil(caches.default.put(entry, response.clone()).catch(() => {}));
   return representation(response, gzip);
 }
 
@@ -147,9 +188,13 @@ export default {
     const url = new URL(request.url);
     const route = !url.search && publicRoute(url.pathname, ADDITIONAL_RELEASES);
     if (!route) return empty(404);
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return empty(405, { Allow: 'GET, HEAD, OPTIONS' });
     const key = url.pathname.slice(1);
     try {
+      if (route.digest && (await withdrawalDigests(DIST, ctx)).has(route.digest)) {
+        await evictWithdrawn(url, route);
+        return empty(404);
+      }
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return empty(405, { Allow: 'GET, HEAD, OPTIONS' });
       if (request.method === 'OPTIONS') return empty(await DIST.head(key) ? 204 : 404);
       if (route.directGzip) return await serve(request, DIST, key, route, ctx) ?? empty(404);
       const { preferGzip, identity } = negotiate(request);

@@ -36,7 +36,8 @@ export async function localWorker(plan, scratch, module) {
     const url = await worker.unsafeGetDirectURL();
     const bucket = await worker.getR2Bucket('DIST');
     for (const row of [...plan.objects, ...(plan.variants ?? []), ...plan.descriptors, ...plan.channels]) await put(row, bucket);
-    return { url: url.href, bucket, restore: (row) => put(row, bucket), close: () => worker.dispose() };
+    return { url: url.href, bucket, caches: () => worker.getCaches(),
+      restore: (row) => put(row, bucket), close: () => worker.dispose() };
   } catch (error) {
     await worker.dispose();
     throw error;

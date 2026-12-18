@@ -16,6 +16,139 @@ const stage = process.env.JULIAW_TEST_STAGE;
 const module = process.env.JULIAW_MINIFLARE;
 const approved = 'distributions/release-candidates.json';
 const exec = promisify(execFile);
+const withdrawalKey = 'v1/withdrawn.json';
+
+test('withdrawn objects and descriptors bypass and evict existing edge cache entries', { skip: !module }, async (t) => {
+  const scratch = await mkdtemp(join(tmpdir(), 'juliaw-withdrawal-'));
+  let worker;
+  t.after(async () => {
+    await worker?.close();
+    await rm(scratch, { recursive: true, force: true });
+  });
+  worker = await localWorker({ bucket: 'wasm-dist', objects: [], descriptors: [], channels: [] }, scratch, module);
+  const cache = (await worker.caches()).default;
+  const plain = 'withdrawable object';
+  const zipped = gzipSync(plain);
+  const descriptor = '{}';
+  const object = `v1/sha256/${digest(plain)}.wasm`;
+  const copy = object + '.gz';
+  const release = `v1/releases/julia-repl/1.0/${digest(descriptor)}/distribution.json`;
+  const live = `v1/sha256/${digest('live')}.wasm`;
+  await worker.bucket.put(live, 'live');
+  await worker.bucket.put(withdrawalKey, JSON.stringify({ sha256: [digest(plain), digest(descriptor)] }));
+  const request = (path, method, encoding, extra) => fetch(worker.url + path, {
+    method, headers: { 'Accept-Encoding': encoding, ...extra },
+  });
+  const objectEntries = [[object + '?encoding=identity', Buffer.from(plain)],
+    [object + '?encoding=gzip', zipped], [copy + '?encoding=identity', zipped]];
+  const descriptorEntries = [[release + '?encoding=identity', Buffer.from(descriptor)]];
+  async function seed(entries) {
+    for (const [key, body] of entries) {
+      await cache.put(worker.url + key, new Response(body, {
+        headers: { 'Cache-Control': 'public, max-age=3600', ETag: '"cached"' },
+      }));
+      assert.deepEqual(Buffer.from(await (await cache.match(worker.url + key)).arrayBuffer()), body, key);
+    }
+  }
+  async function check(path, method, encoding, headers, entries) {
+    const response = await request(path, method, encoding, headers);
+    assert.equal(response.status, 404, `${method} ${path} (${encoding})`);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(await response.text(), '');
+    for (const [key] of entries) assert.equal(await cache.match(worker.url + key), undefined, key);
+  }
+  async function reseedAndCheck(path, method, encoding, headers, entries) {
+    await seed(entries);
+    await check(path, method, encoding, headers, entries);
+  }
+  await t.test('concurrent cold requests refuse cached gzip and descriptors', async () => {
+    await seed([...objectEntries, ...descriptorEntries]);
+    await Promise.all([
+      check(object, 'GET', 'gzip', {}, objectEntries),
+      check(release, 'GET', 'identity', {}, descriptorEntries),
+    ]);
+  });
+  await worker.bucket.put(object, plain);
+  await worker.bucket.put(copy, zipped);
+  await worker.bucket.put(release, descriptor);
+  await t.test('identity, negotiated gzip and direct gzip GETs refuse cached copies', async () => {
+    for (const [path, encoding] of [[object, 'identity'], [object, 'gzip'], [copy, 'gzip, identity;q=0']]) {
+      await reseedAndCheck(path, 'GET', encoding, {}, objectEntries);
+    }
+    await reseedAndCheck(object, 'GET', 'gzip', { 'If-None-Match': '"cached"' }, objectEntries);
+  });
+  await t.test('HEAD, ranges and preflight refuse keys still present in R2', async () => {
+    for (const [path, encoding] of [[object, 'identity'], [object, 'gzip'], [copy, 'identity']]) {
+      await reseedAndCheck(path, 'HEAD', encoding, {}, objectEntries);
+      await reseedAndCheck(path, 'GET', encoding, { Range: 'bytes=0-1' }, objectEntries);
+      await reseedAndCheck(path, 'OPTIONS', encoding, {}, objectEntries);
+    }
+  });
+  await t.test('descriptor digest withdrawals also evict existing cache entries', async () => {
+    await reseedAndCheck(release, 'GET', 'identity', {}, descriptorEntries);
+    await reseedAndCheck(release, 'HEAD', 'identity', {}, descriptorEntries);
+    await reseedAndCheck(release, 'GET', 'identity', { Range: 'bytes=0-1' }, descriptorEntries);
+  });
+  const available = await request(live, 'GET', 'identity');
+  assert.equal(available.status, 200);
+  assert.equal(await available.text(), 'live');
+  for (const method of ['GET', 'HEAD', 'OPTIONS']) {
+    const privateList = await request(withdrawalKey, method, 'identity');
+    assert.equal(privateList.status, 404);
+    assert.equal(privateList.headers.get('Cache-Control'), 'no-store');
+    assert.equal(await privateList.text(), '');
+  }
+});
+
+test('the withdrawal list refreshes on expiry and fails open with a diagnostic', async (t) => {
+  const { default: worker } = await import('../edge/worker/index.mjs');
+  const sha = digest('withdrawable');
+  const url = `https://mirror.example/v1/sha256/${sha}.wasm`;
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const previousCaches = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+  const match = t.mock.fn(async () => new Response('cached bytes'));
+  Object.defineProperty(globalThis, 'caches', { configurable: true, value: { default: { match, delete: async () => true } } });
+  t.after(() => {
+    if (previousCaches) Object.defineProperty(globalThis, 'caches', previousCaches);
+    else delete globalThis.caches;
+  });
+  let body;
+  const bucket = {
+    head: async () => ({ size: 12, httpEtag: '"present"' }),
+    get: t.mock.fn(async (key) => {
+      assert.equal(key, withdrawalKey);
+      return body === undefined ? null : new Response(body);
+    }),
+  };
+  const status = async (method = 'HEAD') =>
+    (await worker.fetch(new Request(url, { method }), { DIST: bucket }, { waitUntil() {} })).status;
+  assert.deepEqual(await Promise.all([status(), status()]), [200, 200]);
+  assert.equal(bucket.get.mock.callCount(), 1);
+  assert.equal(warn.mock.callCount(), 1);
+  body = JSON.stringify({ sha256: [sha] });
+  assert.equal(await status(), 200);
+  assert.equal(bucket.get.mock.callCount(), 1);
+
+  now += 5 * 60_000;
+  assert.deepEqual(await Promise.all([status(), status('GET')]), [404, 404]);
+  assert.equal(match.mock.callCount(), 0);
+  assert.equal(bucket.get.mock.callCount(), 2);
+  assert.equal(warn.mock.callCount(), 1);
+
+  for (const invalid of ['{', JSON.stringify({ sha256: [sha, 'bad'] }), JSON.stringify({ sha256: sha })]) {
+    body = invalid;
+    now += 5 * 60_000;
+    assert.deepEqual(await Promise.all([status(), status()]), [200, 200]);
+  }
+  assert.equal(bucket.get.mock.callCount(), 5);
+  assert.equal(warn.mock.callCount(), 4);
+  body = JSON.stringify({ sha256: [] });
+  now += 5 * 60_000;
+  assert.equal(await status(), 200);
+  assert.equal(warn.mock.callCount(), 4);
+});
 
 test('the Worker serves and verifies the planner layout from local R2', { skip: !stage || !module }, async (t) => {
   const scratch = await mkdtemp(join(tmpdir(), 'juliaw-edge-worker-'));
