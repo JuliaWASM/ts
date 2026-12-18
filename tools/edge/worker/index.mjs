@@ -11,6 +11,8 @@ const cors = {
   'Access-Control-Max-Age': '86400',
 };
 const withdrawalTTL = 60_000;
+const withdrawalByteLimit = 1024 * 1024;
+const withdrawalEntryLimit = 10_000;
 let withdrawals;
 
 function publicRoute(path, additional = '') {
@@ -37,9 +39,12 @@ async function readWithdrawals(bucket) {
   try {
     const object = await bucket.get('v1/withdrawn.json');
     if (object) {
-      const list = await object.json();
-      if (!Array.isArray(list?.sha256) || !list.sha256.every(validSHA)) throw new Error('Invalid withdrawal list');
-      return new Set(list.sha256);
+      if (object.size > withdrawalByteLimit) throw new Error('Withdrawal list exceeds byte limit');
+      const digests = (await object.json())?.sha256;
+      if (!Array.isArray(digests) || digests.length > withdrawalEntryLimit || !digests.every(validSHA)) {
+        throw new Error('Invalid withdrawal list');
+      }
+      return new Set(digests);
     }
     console.warn('Withdrawal list is missing');
   } catch {

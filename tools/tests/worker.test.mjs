@@ -115,11 +115,12 @@ test('the withdrawal list refreshes on expiry and fails open with a diagnostic',
     else delete globalThis.caches;
   });
   let body;
+  const json = t.mock.fn(async () => JSON.parse(body));
   const bucket = {
     head: async () => ({ size: 12, httpEtag: '"present"' }),
     get: t.mock.fn(async (key) => {
       assert.equal(key, withdrawalKey);
-      return body === undefined ? null : new Response(body);
+      return body === undefined ? null : { size: Buffer.byteLength(body), json };
     }),
   };
   const status = async (method = 'HEAD') =>
@@ -148,6 +149,34 @@ test('the withdrawal list refreshes on expiry and fails open with a diagnostic',
   now += 5 * 60_000;
   assert.equal(await status(), 200);
   assert.equal(warn.mock.callCount(), 4);
+
+  const valid = JSON.stringify({ sha256: [sha] });
+  const byteLimit = 1024 * 1024;
+  const entryLimit = 10_000;
+  for (const [limit, atLimit, overLimit, rejectedReads] of [
+    ['byte', valid.padEnd(byteLimit), valid.padEnd(byteLimit + 1), 0],
+    ['entry', JSON.stringify({ sha256: Array(entryLimit).fill(sha) }),
+      JSON.stringify({ sha256: Array(entryLimit + 1).fill(sha) }), 1],
+  ]) {
+    await t.test(`the ${limit} limit accepts the boundary and rejects larger lists`, async () => {
+      const warnings = warn.mock.callCount();
+      body = atLimit;
+      now += 60_000;
+      assert.equal(await status(), 404);
+      assert.equal(warn.mock.callCount(), warnings);
+
+      const reads = json.mock.callCount();
+      const lookups = bucket.get.mock.callCount();
+      body = overLimit;
+      now += 60_000;
+      const responses = await Promise.all([status(), status()]);
+      assert.equal(json.mock.callCount() - reads, rejectedReads);
+      assert.deepEqual(responses, [200, 200]);
+      assert.equal(await status(), 200);
+      assert.equal(bucket.get.mock.callCount(), lookups + 1);
+      assert.equal(warn.mock.callCount(), warnings + 1);
+    });
+  }
 });
 
 test('the Worker serves and verifies the planner layout from local R2', { skip: !stage || !module }, async (t) => {
