@@ -19,7 +19,7 @@ export async function localWorker(plan, scratch, module) {
   const modules = Object.fromEntries(await Promise.all([mainModule, ...dependencies].map(async (name) =>
     [name, { type: 'esm', contents: await readFile(join(root, name), 'utf8') }])));
   const worker = new Miniflare({
-    host: '127.0.0.1', port: 0, resourcePersistencePath: join(scratch, 'worker-storage'),
+    host: '127.0.0.1', port: 0, cf: false, resourcePersistencePath: join(scratch, 'worker-storage'),
     enableDevRegistry: false, logRequests: false,
     workers: [{
       config: { name: 'mirror', compatibilityDate: '2026-04-01',
