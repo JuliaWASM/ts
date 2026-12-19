@@ -416,7 +416,7 @@ async function splitFixture() {
   return { bytes, manifest, read, response, compile };
 }
 
-async function packagedFailure(t, { budget, wrongHash = false }) {
+async function packagedFailure(t, { budget, wrongHash = false, guest }) {
   const { bytes, manifest, read } = await splitFixture();
   const objects = new Map();
   async function file(path, role, value) {
@@ -442,6 +442,7 @@ async function packagedFailure(t, { budget, wrongHash = false }) {
     julia: { version: '1' }, requires: HOST_REQUIRES, memory: { initialPages: 1, maximumPages: null },
     launch: { args: [] }, files, totalBytes: files.reduce((n, f) => n + f.size, 0), image,
   });
+  if (guest) objects.delete(base + data.path);
   const worker = new Worker(new URL('./session-worker.mjs', import.meta.url), { workerData: objects });
   t.after(() => worker.terminate());
   const crash = new Promise((resolve, reject) => {
@@ -449,7 +450,8 @@ async function packagedFailure(t, { budget, wrongHash = false }) {
     worker.on('message', message => { if (message.type === 'crash') resolve(message.error); });
   });
   worker.postMessage({ type: 'boot', spec: { kind: 'pin', size: pin.size, sha256: pin.sha256 },
-    hooks: 0, sources: [{ kind: 'base', url: base }], options: { cache: false, imageStagingBytes: budget } });
+    hooks: 0, sources: [{ kind: 'base', url: base }], options: { cache: false, imageStagingBytes: budget,
+      files: guest ? { '/input': guest } : {} } }, guest ? [guest] : []);
   return crash;
 }
 
@@ -504,7 +506,7 @@ test('first lane failure interrupts sibling reads and blocks later requests', as
   const reason = new Error('interrupted download');
   const fail = Promise.withResolvers();
   let requests = 0, cancelled = 0;
-  const staging = { abort: error => startup.abort(error), read(chunk) {
+  const staging = { read(chunk) {
     requests++;
     if (requests === 1) return fail.promise;
     if (requests === 4) fail.reject(reason);
@@ -512,7 +514,8 @@ test('first lane failure interrupts sibling reads and blocks later requests', as
     return readBounded(new Response(body), { exact: chunk.size, signal: startup.signal });
   } };
   const fetchAsset = async url => String(url).endsWith('.json') ? Response.json(manifest) : response();
-  await assert.rejects(boot({ module: base + 'a.wasm' }, () => {}, { fetchAsset, staging, expectedCode: manifest.code, signal: startup.signal }),
+  await assert.rejects(boot({ module: base + 'a.wasm' }, () => {}, { fetchAsset, staging, expectedCode: manifest.code,
+    signal: startup.signal, onImageError: error => startup.abort(error) }),
     error => error === reason);
   assert.equal(startup.signal.reason, reason);
   assert.equal(requests, 4);
@@ -567,4 +570,13 @@ test('cancellation interrupts blocked carrier reads without trying another sourc
   assert.equal(cancelled, true);
   assert.equal(requests, 1);
   assert.equal(assets.loaded, 0);
+});
+
+test('a failed data lane cancels a stalled guest file and reports the first error', { timeout: 5000 }, async t => {
+  const cancelled = Promise.withResolvers();
+  const guest = new ReadableStream({ cancel: cancelled.resolve });
+  const failure = await packagedFailure(t, { budget: 40, guest });
+  assert.equal(failure.code, 'network');
+  assert.equal(failure.path, 'data');
+  await cancelled.promise;
 });

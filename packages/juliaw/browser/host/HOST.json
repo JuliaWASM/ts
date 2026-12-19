@@ -34,7 +34,7 @@
     "pkgimage-wire.mjs": "a89f73786bcc3befca7674b621c5ab988ba896badba897ddb1f0d0458575d999",
     "uv.mjs": "b08905651bfe71da34fe70a468dda916901b657aea54dbba02094b7456728334",
     "wasi.mjs": "c55bbe15da00325367df1fd739befd6ceeeab566f8231a871367f03ac2402fa8",
-    "web-run.mjs": "3d8480ac3a7414c7cc6093bc6d00c40ec6c624a101a54026a25f82cf60b18044",
+    "web-run.mjs": "3d3b93d0be48c809884988bfb468548e552fc7815dd24d2e7558f338a1bea1f4",
     "web.mjs": "24c08dd2eff81356b84da9873aa976cd2621302dbe302de95be24e4d3d087b30"
   },
   "upstreamFiles": {

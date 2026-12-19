@@ -238,7 +238,7 @@ export async function start({ module, is64, sys, args, env, preopens = [{ host: 
 // Without a `pid`, a module with a persistent mount gets one
 // that differs from the previous session's on that store, so that the pid
 // files that session left behind name a process that no longer exists.
-export async function boot(config, out, { fetchAsset = globalThis.fetch, digest, onMemory, signal, staging, expectedCode } = {}) {
+export async function boot(config, out, { fetchAsset = globalThis.fetch, digest, onMemory, signal, staging, expectedCode, onImageError } = {}) {
   const t0 = performance.now();
   const times = {};
   const mark = (what) => { times[what] = Math.round(performance.now() - t0); };
@@ -254,7 +254,7 @@ export async function boot(config, out, { fetchAsset = globalThis.fetch, digest,
     const stackProbe = staging && config.engineStack == null ? measureEngineStack({ kinds: ['jspi'] }) : null;
     stackProbe?.catch(() => {});
     const loaded = loadImage(config.module, { verify: config.verifyImage, signal: loading, fetchAsset, digest, identify, staging, expectedCode });
-    loaded.catch((error) => staging?.abort(error));
+    loaded.catch(error => onImageError?.(error));
     if (config.persist?.length && typeof document !== 'undefined') navigator.storage?.persist?.().catch(() => {});
     let dev = 2;
     for (const p of config.persist ?? []) {

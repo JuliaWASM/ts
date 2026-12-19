@@ -166,7 +166,7 @@ async function fileBytes(value) {
   if (typeof value === 'string') return new TextEncoder().encode(value);
   if (value instanceof Uint8Array) return value;
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  if (value instanceof ReadableStream) return readBounded(new Response(value), { max: FILE_LIMIT });
+  if (value instanceof ReadableStream) return readBounded(new Response(value), { max: FILE_LIMIT, signal: startup.signal });
   if (value.size > FILE_LIMIT) throw new JuliaError('contract', `a guest file of ${value.size} bytes is over the 1 GiB limit`, { stage: 'start' });
   return new Uint8Array(await value.arrayBuffer());
 }
@@ -253,7 +253,6 @@ async function start({ spec, sources: rawSources, hooks, options }) {
     return bytes.subarray(chunk.offset, chunk.offset + chunk.length);
   }
   const staging = stageImage ? {
-    abort: (error) => startup.abort(error),
     read(chunk) {
       const range = packaging.chunks[chunk.name];
       if (!range || range.length !== chunk.size)
@@ -332,7 +331,8 @@ async function start({ spec, sources: rawSources, hooks, options }) {
       files: [...guestFiles, ...files], bundles, readOnly: config.readOnly, terminal: config.terminal,
       downloadOrigin: config.network.mode === 'packages' ? new URL(config.network.proxyURL).origin : null,
       verifyImage: true,
-    }, out, { fetchAsset, staging, expectedCode: descriptor.image.code, digest: (b) => crypto.subtle.digest('SHA-256', b), signal: startup.signal });
+    }, out, { fetchAsset, staging, expectedCode: descriptor.image.code, signal: startup.signal,
+      onImageError: error => startup.abort(error) });
   } finally {
     parts = null;
     supplied = null;
