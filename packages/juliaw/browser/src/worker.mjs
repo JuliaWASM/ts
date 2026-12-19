@@ -7,7 +7,7 @@ import { boot, errorText } from '../host/web-run.mjs';
 import { memoryIs64 } from '../host/instance.mjs';
 import { detect, support } from './features.mjs';
 import { HOST_REQUIRES, JuliaError, checkPackaging, launchConfig, mirrorBase, randomToken } from './descriptor.mjs';
-import { assetReader, readBounded, resolveDistribution } from './assets.mjs';
+import { assetReader, canStageImage, readBounded, resolveDistribution } from './assets.mjs';
 import { terminalFilter } from './osc.mjs';
 
 const BASE = 'https://julia-distribution.invalid/';
@@ -61,7 +61,7 @@ const fileValue = (v) => typeof v === 'string' || v instanceof Uint8Array || v i
 
 function checkOptions(o) {
   if (!isObject(o)) throw protocolError('options');
-  const allowed = ['args', 'env', 'files', 'home', 'network', 'terminal', 'richDisplay', 'cache'];
+  const allowed = ['args', 'env', 'files', 'home', 'network', 'terminal', 'richDisplay', 'imageStagingBytes', 'cache'];
   for (const k of Object.keys(o)) if (!allowed.includes(k)) throw protocolError(`option ${k}`);
   if (o.args !== undefined && !isStrings(o.args)) throw protocolError('args');
   if (o.env !== undefined && (!isObject(o.env) || !Object.values(o.env).every((v) => typeof v === 'string'))) throw protocolError('env');
@@ -73,6 +73,7 @@ function checkOptions(o) {
     throw protocolError('terminal');
   if (o.richDisplay !== undefined && typeof o.richDisplay !== 'boolean' &&
       !(typeof o.richDisplay === 'string' && /^[\w-]{1,64}$/.test(o.richDisplay))) throw protocolError('richDisplay');
+  if (o.imageStagingBytes !== undefined && !isIndex(o.imageStagingBytes)) throw protocolError('imageStagingBytes');
   if (o.cache !== undefined && o.cache !== false && (!isObject(o.cache) ||
       (o.cache.name !== undefined && (typeof o.cache.name !== 'string' || o.cache.name.length > 256)) ||
       (o.cache.prune !== undefined && typeof o.cache.prune !== 'boolean'))) throw protocolError('cache');
@@ -94,6 +95,10 @@ const startup = new AbortController();
 const pending = [];
 let pendingBytes = 0;
 const hookCalls = new Map();
+startup.signal.addEventListener('abort', () => {
+  for (const resolve of hookCalls.values()) resolve({ error: 'cancelled' });
+  hookCalls.clear();
+});
 let hookCount = 0;
 let nextHook = 0;
 let sequence = 0;
@@ -221,6 +226,7 @@ async function start({ spec, sources: rawSources, hooks, options }) {
     descriptor.files.find((f) => f.path === descriptor.image.manifest).size;
   mark('packaging');
 
+  const stageImage = spec.kind === 'pin' && canStageImage(packaging, options.imageStagingBytes);
   const first = packaging.code.pieces[0];
   const head = (await assets.bytes(first.file)).subarray(first.offset, first.offset + first.length);
   const is64 = memoryIs64(head);
@@ -241,6 +247,21 @@ async function start({ spec, sources: rawSources, hooks, options }) {
   const guestIndex = new Map(packaging.fs.files.map((f, i) => [f[0], i]));
   let supplied = [];
   let spare = null;
+  async function chunkBytes(chunk) {
+    const bytes = await assets.bytes(chunk.file);
+    assets.forget(chunk.file);
+    return bytes.subarray(chunk.offset, chunk.offset + chunk.length);
+  }
+  const staging = stageImage ? {
+    codeSize: packaging.code.size,
+    abort: (error) => startup.abort(error),
+    read(chunk) {
+      const range = packaging.chunks[chunk.name];
+      if (!range || range.length !== chunk.size)
+        throw new JuliaError('integrity', `invalid packaged range for ${chunk.name}`, { stage: 'verify' });
+      return chunkBytes(range);
+    },
+  } : null;
   async function fetchAsset(url) {
     url = String(url);
     if (url.startsWith('vfs:')) {
@@ -259,11 +280,7 @@ async function start({ spec, sources: rawSources, hooks, options }) {
     if (url.startsWith(imageDir)) {
       const name = decodeURIComponent(url.slice(imageDir.length));
       const chunk = Object.hasOwn(packaging.chunks, name) ? packaging.chunks[name] : null;
-      if (chunk) {
-        const bytes = await assets.bytes(chunk.file);
-        assets.forget(chunk.file);
-        return new Response(bytes.subarray(chunk.offset, chunk.offset + chunk.length));
-      }
+      if (chunk) return new Response(await chunkBytes(chunk));
     }
     return new Response(null, { status: 404 });
   }
@@ -316,7 +333,7 @@ async function start({ spec, sources: rawSources, hooks, options }) {
       files: [...guestFiles, ...files], bundles, readOnly: config.readOnly, terminal: config.terminal,
       downloadOrigin: config.network.mode === 'packages' ? new URL(config.network.proxyURL).origin : null,
       verifyImage: true,
-    }, out, { fetchAsset, digest: (b) => crypto.subtle.digest('SHA-256', b), signal: startup.signal });
+    }, out, { fetchAsset, staging, digest: (b) => crypto.subtle.digest('SHA-256', b), signal: startup.signal });
   } finally {
     parts = null;
     supplied = null;
@@ -430,7 +447,10 @@ self.onmessage = async ({ data: m }) => {
       if (role) throw protocolError(`boot after ${role}`);
       role = 'boot';
       try { await start(m); }
-      catch (error) { post({ type: 'crash', error: failure(error, stage) }); }
+      catch (error) {
+        startup.abort(error);
+        post({ type: 'crash', error: failure(startup.signal.reason, stage) });
+      }
       return;
     }
     if (m.type === 'cancel') { startup.abort(); return; }

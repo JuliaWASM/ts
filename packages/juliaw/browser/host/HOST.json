@@ -14,7 +14,7 @@
     "engine-stack.mjs": "f490265ec51fe3e2dbb79b9f883c141e2aa3caefe0bc8f987f69d669804e8cc8",
     "http.mjs": "1e61f0bfccf7b0889818147757a6146f8552d9acd4385f51c6e0537413e26dc1",
     "idbfs.mjs": "871e60f8782d68a87afa6818786c101e9eba201416af02d0025d3e0014c270ec",
-    "image-data-web.mjs": "aea19f50db5ffe4f32a993b79259c6b40cbf5c6176bf16e17463954f5c98dda1",
+    "image-data-web.mjs": "8a1a745b22c2004570a06d83ff54b7fc8ba6db360c2f7fce2193d60a8acda89d",
     "image-data.mjs": "25d26836b32fd67c98f7b127c145d9fbfa7d510ef6a309169cf5cf5da90f9736",
     "instance.mjs": "152b2d9291553c69bf90b7d5ae2b3313d919d0b29a1701e0f1f406f4ca83a473",
     "julia.mjs": "5dcfc57379c4621364218bf613379e6d07be38cb0e479a941d87b55228493a1e",
@@ -34,7 +34,11 @@
     "pkgimage-wire.mjs": "a89f73786bcc3befca7674b621c5ab988ba896badba897ddb1f0d0458575d999",
     "uv.mjs": "b08905651bfe71da34fe70a468dda916901b657aea54dbba02094b7456728334",
     "wasi.mjs": "c55bbe15da00325367df1fd739befd6ceeeab566f8231a871367f03ac2402fa8",
-    "web-run.mjs": "01544ea76dde9b26bf13e091e2102f53d14a065661c82fa6f048c811f0d0da8e",
+    "web-run.mjs": "29a009df4e0009a9bc3d723a54862df48f796a1f12a5486fec09da5c78e0d921",
     "web.mjs": "24c08dd2eff81356b84da9873aa976cd2621302dbe302de95be24e4d3d087b30"
+  },
+  "upstreamFiles": {
+    "image-data-web.mjs": "aea19f50db5ffe4f32a993b79259c6b40cbf5c6176bf16e17463954f5c98dda1",
+    "web-run.mjs": "01544ea76dde9b26bf13e091e2102f53d14a065661c82fa6f048c811f0d0da8e"
   }
 }

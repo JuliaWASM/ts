@@ -13,8 +13,8 @@ A script from a different origin uses a Web Worker and downloads Julia directly 
 Use **jsDelivr npm** for the example. CDN mode starts with 0.2.2. The `@0.2` range follows patch releases. For Subresource Integrity (SRI), replace the loader tag with this exact version and update the version and hash together.
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2.3/browser/juliaw.js"
-        integrity="sha256-gPu7hBXli7TPL+qFLAqYw8Ce0piii81tCJoahbpyaxw=" crossorigin="anonymous"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2.4/browser/juliaw.js"
+        integrity="sha256-vpDW2xXHwclBn1cvsOjTB+Ei3e8iLLDniluUmsSqAl0=" crossorigin="anonymous"></script>
 ```
 
 The browser checks the tag and the loader it requests. The loader checks the standalone worker before running it. [How verification works](security.md#verify-the-cdn-code)
@@ -22,8 +22,8 @@ The browser checks the tag and the loader it requests. The loader checks the sta
 | Source | Script address |
 | --- | --- |
 | jsDelivr npm | `https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2/browser/juliaw.js` |
-| unpkg | `https://unpkg.com/@julialang/juliaw@0.2.3/browser/juliaw.js` |
-| jsDelivr GitHub | `https://cdn.jsdelivr.net/gh/JuliaWASM/ts@v0.2.3/packages/juliaw/browser/juliaw.js` |
+| unpkg | `https://unpkg.com/@julialang/juliaw@0.2.4/browser/juliaw.js` |
+| jsDelivr GitHub | `https://cdn.jsdelivr.net/gh/JuliaWASM/ts@v0.2.4/packages/juliaw/browser/juliaw.js` |
 
 The unpkg minor range redirects the entry tag to an exact release. The exact address saves a request. The GitHub address requires a matching Git tag and loads the bundles from the same version on jsDelivr npm. Worker downloads reject redirects.
 

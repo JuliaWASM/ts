@@ -150,6 +150,8 @@ export interface Options {
   terminal?: Size | null;
   /** Turn on the distribution's rich display feature (true, or a channel token). */
   richDisplay?: boolean | string;
+  /** Extra retained carrier bytes allowed for a pinned split image on SpiderMonkey. Default 0. */
+  imageStagingBytes?: number;
   /** Cache Storage for verified files: default {name: "julia-distribution:" + name, prune: true}. */
   cache?: false | { name?: string; prune?: boolean };
   /** The worker: a module URL, or a factory (bundlers, CSP). Default: worker.mjs next to index.mjs.

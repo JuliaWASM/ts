@@ -9,7 +9,7 @@ import { WorkerLoopback } from '../host/loopback.mjs';
 import { loopbackFetch, makeLoopbackWebSocket } from './loopback-http.mjs';
 
 export { JuliaError, DESCRIPTOR_SCHEMA, HOST_CONTRACT };
-export const VERSION = '0.2.3';
+export const VERSION = '0.2.4';
 export const workerURL = new URL('./worker.mjs', import.meta.url);
 
 const PREBOOT_MESSAGES = 4096;
@@ -143,7 +143,7 @@ export async function probe(distribution, options = {}) {
 function wireOptions(options) {
   const o = {};
   const transfer = [];
-  for (const k of ['args', 'env', 'home', 'network', 'terminal', 'richDisplay', 'cache']) if (options[k] !== undefined) o[k] = options[k];
+  for (const k of ['args', 'env', 'home', 'network', 'terminal', 'richDisplay', 'imageStagingBytes', 'cache']) if (options[k] !== undefined) o[k] = options[k];
   if (options.files !== undefined) {
     if (!isObject(options.files)) throw new JuliaError('contract', 'files must map guest paths to contents');
     o.files = {};

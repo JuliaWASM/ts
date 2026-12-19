@@ -48,14 +48,14 @@ export const ENGINE_STACK_MAX = 2 ** 30;
 // stack of a JSPI execution. Returns {bytes, measured, ms} (`measured`: null
 // when given). Throws when neither gives a value the runtime uses, rather
 // than let it assume a size.
-export async function engineStackHint(module, given = null) {
+export async function engineStackHint(module, given = null, probe) {
   if (!WebAssembly.Module.exports(module).some((e) => e.name === 'engine_stack')) return null;
   const usable = (b) => Number.isInteger(b) && b >= ENGINE_STACK_MIN && b <= ENGINE_STACK_MAX;
   if (given !== null) {
     if (!usable(given)) throw new RangeError(`engineStack ${given}: the runtime uses ${ENGINE_STACK_MIN} to ${ENGINE_STACK_MAX} bytes`);
     return { bytes: given, measured: null, ms: 0 };
   }
-  const m = await measureEngineStack({ kinds: ['jspi'] });
+  const m = await (probe ?? measureEngineStack({ kinds: ['jspi'] }));
   if (m.jspi === undefined)
     throw new Error(`cannot measure the engine's stack (${m.errors.jspi}): give engineStack, a bound in bytes of the stack of an execution entered through WebAssembly.promising`);
   const bytes = Math.min(ENGINE_STACK_MAX, m.jspi);
@@ -105,7 +105,7 @@ export function compileModule(url) {
 
 const splitImages = new WeakMap();
 
-export async function loadImage(url, { verify = true, signal, fetchAsset = globalThis.fetch, digest, identify = false } = {}) {
+export async function loadImage(url, { verify = true, signal, fetchAsset = globalThis.fetch, digest, identify = false, staging } = {}) {
   const moduleURL = new URL(url, globalThis.location?.href);
   const abort = new AbortController();
   const loading = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
@@ -114,7 +114,7 @@ export async function loadImage(url, { verify = true, signal, fetchAsset = globa
   let imageData;
   try {
     const [image, is64] = await Promise.all([
-      compileImage(fetchAsset(moduleURL, { signal: loading }), moduleURL, manifest, verify, loading, fetchAsset, digest, identify),
+      compileImage(fetchAsset(moduleURL, { signal: loading }), moduleURL, manifest, verify, loading, fetchAsset, digest, identify, staging),
       urlIs64(moduleURL, loading, fetchAsset),
     ]);
     ({ imageData } = image);
@@ -137,7 +137,7 @@ export async function loadImage(url, { verify = true, signal, fetchAsset = globa
 // error (a trap, the engine's stack exhausted), which it then holds: status 1
 // alone does not tell such an end from the module's own exit(1).
 export async function start({ module, is64, sys, args, env, preopens = [{ host: '/', guest: '/' }],
-  moduleName = null, processes = true, installCode = true, engineStack = null, onMemory, packageImage, signal }) {
+  moduleName = null, processes = true, installCode = true, engineStack = null, stackProbe, onMemory, packageImage, signal }) {
   let finished = false;
   let done;
   const result = new Promise((resolve) => { done = resolve; });
@@ -179,7 +179,8 @@ export async function start({ module, is64, sys, args, env, preopens = [{ host: 
     const image = splitImages.get(module);
     if (!image && imageMarker(module) !== null) throw new Error('compiled split image must come from loadImage()');
     imageData = image?.forInstance();
-    engineStack = await engineStackHint(module, engineStack);
+    engineStack = await engineStackHint(module, engineStack, stackProbe);
+    signal?.throwIfAborted();
     instance = await WebAssembly.instantiate(module, linked.imports);
     if (instance.exports.memory) onMemory?.(instance.exports.memory);
     await imageData?.initialize(instance);
@@ -237,7 +238,7 @@ export async function start({ module, is64, sys, args, env, preopens = [{ host: 
 // Without a `pid`, a module with a persistent mount gets one
 // that differs from the previous session's on that store, so that the pid
 // files that session left behind name a process that no longer exists.
-export async function boot(config, out, { fetchAsset = globalThis.fetch, digest, onMemory, signal } = {}) {
+export async function boot(config, out, { fetchAsset = globalThis.fetch, digest, onMemory, signal, staging } = {}) {
   const t0 = performance.now();
   const times = {};
   const mark = (what) => { times[what] = Math.round(performance.now() - t0); };
@@ -250,8 +251,10 @@ export async function boot(config, out, { fetchAsset = globalThis.fetch, digest,
     const env = environmentBytes(config.env ?? {});
     const depot = env.find(entry => entry.startsWith('JULIA_DEPOT_PATH='))?.slice('JULIA_DEPOT_PATH='.length);
     const identify = Boolean((config.packageBundle || config.packageService) && depot !== '');
-    const loaded = loadImage(config.module, { verify: config.verifyImage, signal: loading, fetchAsset, digest, identify });
-    loaded.catch(() => {});
+    const stackProbe = staging && config.engineStack == null ? measureEngineStack({ kinds: ['jspi'] }) : null;
+    stackProbe?.catch(() => {});
+    const loaded = loadImage(config.module, { verify: config.verifyImage, signal: loading, fetchAsset, digest, identify, staging });
+    loaded.catch((error) => staging?.abort(error));
     if (config.persist?.length && typeof document !== 'undefined') navigator.storage?.persist?.().catch(() => {});
     let dev = 2;
     for (const p of config.persist ?? []) {
@@ -349,7 +352,7 @@ export async function boot(config, out, { fetchAsset = globalThis.fetch, digest,
       stdout: (u8) => out(1, u8), stderr: (u8) => out(2, u8),
     });
     const run = await start({ ...image, sys, args: config.args, env: activeEnv, packageImage,
-      installCode: config.installCode, engineStack: config.engineStack ?? null, onMemory, signal: loading });
+      installCode: config.installCode, engineStack: config.engineStack ?? null, stackProbe, onMemory, signal: loading });
     times.instantiated = Math.round(run.instantiated - t0);
     const split = splitImages.get(image.module);
     if (split) times[`placed ${split.count} image data chunks`] = times.instantiated;

@@ -1,9 +1,12 @@
+import { manifestIdentityBytes } from '../../packages/juliaw/browser/host/image-data.mjs';
+import { compileImage } from '../../packages/juliaw/browser/host/image-data-web.mjs';
+import { boot } from '../../packages/juliaw/browser/host/web-run.mjs';
 import assert from 'node:assert/strict';
 import { readFile, mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { assetReader, readBounded, resolveDistribution, sha256 } from '../../packages/juliaw/browser/src/assets.mjs';
+import { assetReader, canStageImage, readBounded, resolveDistribution, sha256 } from '../../packages/juliaw/browser/src/assets.mjs';
 import { launchConfig, validateDescriptor, checkPackaging, JuliaError } from '../../packages/juliaw/browser/src/descriptor.mjs';
 import { edgeBase, objectKey, validateRelease } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 import { route, selection, assetBase } from '../../packages/juliaw/browser/src/site.mjs';
@@ -378,4 +381,141 @@ test('closing a connecting socket suppresses late connections and upgrades', asy
     assert.equal(writes, Number(connected));
     assert.equal(closes, 1);
   }
+});
+
+test('staging requires a known length, engine support and room for whole carriers', () => {
+  const engine = { InternalError: Error };
+  const p = { code: { size: 12 }, carriers: { a: { size: 30 } }, chunks: { x: { file: 'a', length: 4 } } };
+  assert.equal(canStageImage(p, 30, engine), true);
+  assert.equal(canStageImage(p, 30, {}), false);
+  for (const budget of [29, 0, undefined, Infinity]) assert.equal(canStageImage(p, budget, engine), false);
+  for (const size of [undefined, 0, -1, NaN, 1.5, 2 ** 53])
+    assert.equal(canStageImage({ ...p, code: { size } }, 30, engine), false);
+});
+
+async function splitFixture() {
+  const parts = [Uint8Array.of(1, 2, 3), Uint8Array.of(4, 5), Uint8Array.of(6), Uint8Array.of(7), Uint8Array.of(8)];
+  const chunks = await Promise.all(parts.map(async (part, i) => {
+    const hash = await sha256(part);
+    return { name: `${i}.${hash}.bin`, sha256: hash, size: part.length };
+  }));
+  const manifest = { version: 2, initial_pages: 1, chunks,
+    extents: [{ offset: 0, length: 2 }, { offset: 1, length: 3 }, { offset: 3, length: 3 }] };
+  const marker = Buffer.from(await sha256(manifestIdentityBytes(manifest)), 'hex');
+  const bytes = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 0, 49, 16, ...Buffer.from('julia.image_data'), ...marker,
+    5, 3, 1, 0, 1, 7, 10, 1, 6, ...Buffer.from('memory'), 2, 0);
+  manifest.code = { size: bytes.length, sha256: await sha256(bytes) };
+  const response = (body = bytes) => new Response(body, {
+    headers: { 'Content-Type': 'application/wasm', 'Content-Length': '1' },
+  });
+  const read = ({ name }) => parts[parseInt(name)];
+  const compile = (staging, body, fetch) => compileImage(response(body), base + 'a.wasm',
+    Promise.resolve(manifest), true, new AbortController().signal, fetch, undefined, false, staging);
+  return { bytes, manifest, read, response, compile };
+}
+
+test('out-of-order data is verified and placed synchronously in extent order', async () => {
+  const { bytes, read, compile } = await splitFixture();
+  const first = Promise.withResolvers();
+  let requests = 0;
+  const image = await compile({ codeSize: bytes.length, read(chunk) {
+    requests++;
+    if (chunk.name.startsWith('0.')) return first.promise;
+    if (requests === 5) first.resolve(Uint8Array.of(1, 2, 3));
+    return read(chunk);
+  } });
+  const instance = await WebAssembly.instantiate(image.module);
+  const data = image.imageData.forInstance();
+  assert.equal(data.initialize(instance), undefined);
+  assert.deepEqual([...new Uint8Array(instance.exports.memory.buffer, 0, 6)], [1, 3, 4, 6, 7, 8]);
+  data.cancel();
+});
+
+test('unknown package length uses streaming, with both data and code checks intact', async () => {
+  const { bytes, manifest, read, compile } = await splitFixture();
+  const image = await compile({ read: assert.fail }, bytes, async url =>
+    new Response(read({ name: url.pathname.split('/').pop() })));
+  const instance = await WebAssembly.instantiate(image.module);
+  await image.imageData.forInstance().initialize(instance);
+  assert.deepEqual([...new Uint8Array(instance.exports.memory.buffer, 0, 6)], [1, 3, 4, 6, 7, 8]);
+  const staging = { codeSize: bytes.length, read };
+  await assert.rejects(compile({ ...staging, read: c => new Uint8Array(c.size) }), /SHA-256 mismatch/);
+  await assert.rejects(compile({ ...staging, read: () => new Uint8Array(4) }), /expected 3 bytes/);
+  await assert.rejects(compile(staging, Uint8Array.of(...bytes, 0)), /expected .* bytes/);
+  await assert.rejects(compile(staging, bytes.slice(0, -1)), /expected .* bytes/);
+  manifest.code.sha256 = '0'.repeat(64);
+  await assert.rejects(compile(staging), /SHA-256 mismatch/);
+  manifest.extents[0].offset++;
+  await assert.rejects(compile({ ...staging, read: assert.fail }), /does not match/);
+});
+
+test('first lane failure interrupts sibling reads and blocks later requests', async () => {
+  const { bytes, manifest, response } = await splitFixture();
+  const startup = new AbortController();
+  const reason = new Error('interrupted download');
+  const fail = Promise.withResolvers();
+  let requests = 0, cancelled = 0;
+  const staging = { codeSize: bytes.length, abort: error => startup.abort(error), read(chunk) {
+    requests++;
+    if (requests === 1) return fail.promise;
+    if (requests === 4) fail.reject(reason);
+    const body = new ReadableStream({ cancel() { cancelled++; } });
+    return readBounded(new Response(body), { exact: chunk.size, signal: startup.signal });
+  } };
+  const fetchAsset = async url => String(url).endsWith('.json') ? Response.json(manifest) : response();
+  await assert.rejects(boot({ module: base + 'a.wasm' }, () => {}, { fetchAsset, staging, signal: startup.signal }),
+    error => error === reason);
+  assert.equal(startup.signal.reason, reason);
+  assert.equal(requests, 4);
+  assert.equal(cancelled, 3);
+});
+
+test('cache misses and corrupt entries recover through the bounded verified reader', async t => {
+  const part = Uint8Array.of(42);
+  const file = { path: 'input.wasm', size: 1, sha256: await sha256(part) };
+  let stored, downloads = 0, deletes = 0;
+  const cache = {
+    match: () => stored && new Response(stored),
+    async put(key, response) { stored = new Uint8Array(await response.arrayBuffer()); },
+    delete() { deletes++; stored = null; },
+  };
+  Object.defineProperty(globalThis, 'caches', { configurable: true, value: { open: async () => cache } });
+  t.after(() => Reflect.deleteProperty(globalThis, 'caches'));
+  const reader = () => assetReader({ descriptor: { files: [file] }, sources: [{ kind: 'base', url: base }],
+    cacheName: 'test', fetch() { downloads++; return new Response(part); }, progress() {} });
+  for (const bad of [null, Uint8Array.of(43), Uint8Array.of(42, 42)]) {
+    stored = bad;
+    const cold = reader();
+    assert.deepEqual(await cold.bytes(file.path), part);
+    assert.deepEqual([cold.loaded, cold.cached], [1, 0]);
+    const warm = reader();
+    assert.deepEqual(await warm.bytes(file.path), part);
+    assert.deepEqual([warm.loaded, warm.cached], [0, 1]);
+  }
+  assert.deepEqual([downloads, deletes], [3, 2]);
+});
+
+test('cancellation interrupts blocked carrier reads without trying another source', async () => {
+  const started = Promise.withResolvers();
+  let requests = 0, cancelled = false;
+  const startup = new AbortController();
+  const file = { path: 'input.wasm', size: 2, sha256: '0'.repeat(64) };
+  const assets = assetReader({ descriptor: { files: [file] }, signal: startup.signal,
+    sources: Array(2).fill({ kind: 'base', url: base }),
+    fetch() {
+      requests++;
+      return new Response(new ReadableStream({
+        start(out) { out.enqueue(Uint8Array.of(42)); },
+        cancel() { cancelled = true; },
+      }));
+    },
+    progress() { started.resolve(); },
+  });
+  const result = assets.bytes(file.path);
+  await started.promise;
+  startup.abort();
+  await assert.rejects(result, { name: 'AbortError' });
+  assert.equal(cancelled, true);
+  assert.equal(requests, 1);
+  assert.equal(assets.loaded, 0);
 });

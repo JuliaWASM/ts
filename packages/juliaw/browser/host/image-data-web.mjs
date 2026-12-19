@@ -41,7 +41,7 @@ async function readMarker(response) {
 }
 
 export async function compileImage(request, url, manifestRequest, verify, signal,
-  fetchAsset = globalThis.fetch, digest = browserDigest, identify = false) {
+  fetchAsset = globalThis.fetch, digest = browserDigest, identify = false, staging) {
   const sha256 = async (bytes) => hex(new Uint8Array(await digest(bytes)));
   const response = await checkedResponse(request, url);
   const marker = await readMarker(response);
@@ -58,11 +58,17 @@ export async function compileImage(request, url, manifestRequest, verify, signal
     if (imageMarker(module) !== null) throw new Error('split image marker must be the first Wasm section');
     return { module, ...boot };
   }
+  const expected = staging?.codeSize;
+  const stage = verify && Number.isSafeInteger(expected) && expected > 0;
   let preloaded;
   const manifestReady = manifestRequest.then(async (manifest) => {
     if (!manifest) throw new Error(`split image requires its ${IMAGE_MANIFEST_SUFFIX} manifest`);
     checkImageIdentity(marker, await sha256(manifestIdentityBytes(manifest)));
-    if (!signal.aborted) preloaded = webImageData(manifest, url, verify, fetchAsset, sha256, signal);
+    signal.throwIfAborted();
+    if (stage) {
+      checkImageSize(url, manifest.code.size, expected);
+      preloaded = await stageImageData(manifest, staging.read, sha256, signal);
+    } else preloaded = webImageData(manifest, url, verify, fetchAsset, sha256, signal);
     return manifest;
   });
   const sections = new SplitImageSections();
@@ -71,9 +77,16 @@ export async function compileImage(request, url, manifestRequest, verify, signal
     transform(bytes, out) {
       sections.scan(bytes);
       received += bytes.length;
+      if (stage) {
+        if (received > expected) checkImageSize(url, received, expected);
+        if (received === expected) return manifestReady.then(() => out.enqueue(bytes));
+      }
       out.enqueue(bytes);
     },
-  })), { headers: response.headers });
+    flush() {
+      if (stage) checkImageSize(url, received, expected);
+    },
+  }), stage ? { signal } : undefined), { headers: response.headers });
   const hash = verify ? code.clone().arrayBuffer().then(sha256) : null;
   const [module, manifest, codeDigest] = await Promise.all([WebAssembly.compileStreaming(code), manifestReady, hash]);
   checkImageIdentity(imageMarker(module), marker);
@@ -87,6 +100,42 @@ export async function compileImage(request, url, manifestRequest, verify, signal
       return data;
     },
   } };
+}
+
+// The packaged reader hands off private ranges of verified carrier buffers.
+async function stageImageData(manifest, read, sha256, signal) {
+  const saved = [];
+  let next = 0;
+  async function lane() {
+    while (next < manifest.chunks.length) {
+      signal.throwIfAborted();
+      const index = next++;
+      const chunk = manifest.chunks[index];
+      const bytes = await read(chunk);
+      signal.throwIfAborted();
+      checkImageSize(chunk.name, bytes.length, chunk.size);
+      checkImageHash(chunk.name, await sha256(bytes), chunk.sha256);
+      signal.throwIfAborted();
+      saved[index] = bytes;
+    }
+  }
+  await Promise.all(Array.from({ length: PREFETCH }, lane));
+  return {
+    cancel() { saved.length = 0; },
+    initialize(instance) {
+      signal.throwIfAborted();
+      let index = 0;
+      for (const { views } of imageChunks(manifest, instance)) {
+        const bytes = saved[index];
+        let at = 0;
+        for (const view of views) {
+          view.set(bytes.subarray(at, at + view.length));
+          at += view.length;
+        }
+        saved[index++] = null;
+      }
+    },
+  };
 }
 
 function webImageData(manifest, moduleURL, verify, fetchAsset, sha256, signal) {

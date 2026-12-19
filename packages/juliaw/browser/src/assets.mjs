@@ -35,7 +35,8 @@ export function checkKitResponse(response, url) {
 // each piece's length. Nothing beyond the limit is buffered. Content-Length
 // is not used: with a content coding it is the encoded size, and a
 // cross-origin response does not reveal the coding.
-export async function readBounded(response, { max, exact, onChunk }) {
+export async function readBounded(response, { max, exact, onChunk, signal }) {
+  signal?.throwIfAborted();
   const limit = exact ?? max;
   if (!response.body) {
     if (exact === 0) return new Uint8Array(0);
@@ -44,9 +45,12 @@ export async function readBounded(response, { max, exact, onChunk }) {
   let out = new Uint8Array(exact ?? Math.min(max, 1 << 16));
   let at = 0;
   const reader = response.body.getReader();
+  const cancel = () => reader.cancel().catch(() => {});
+  signal?.addEventListener('abort', cancel, { once: true });
   try {
     for (;;) {
       const { value, done } = await reader.read();
+      signal?.throwIfAborted();
       if (done) break;
       if (at + value.length > limit) throw integrityError(`more than the expected ${limit} bytes`);
       if (at + value.length > out.length) {
@@ -59,8 +63,10 @@ export async function readBounded(response, { max, exact, onChunk }) {
       onChunk?.(value.length);
     }
   } catch (error) {
-    reader.cancel().catch(() => {});
+    cancel();
     throw error;
+  } finally {
+    signal?.removeEventListener('abort', cancel);
   }
   if (exact !== undefined && at !== exact) throw integrityError(`${at} bytes, expected ${exact}`);
   return at === out.length ? out : out.slice(0, at);
@@ -159,10 +165,10 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
       const response = await c.match(CACHE_KEY + file.sha256);
       if (!response) return null;
       try {
-        const bytes = await readBounded(response, { exact: file.size });
+        const bytes = await readBounded(response, { signal, exact: file.size });
         if (await sha256(bytes) === file.sha256) return bytes;
       } catch {}
-      await c.delete(CACHE_KEY + file.sha256);
+      if (!signal?.aborted) await c.delete(CACHE_KEY + file.sha256);
     } catch {}
     return null;
   }
@@ -178,6 +184,7 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
   }
 
   async function fromSource(source, file) {
+    signal?.throwIfAborted();
     let response, localURL;
     if (source.kind === 'base') {
       const url = mirrorURL(source.url, file.path);
@@ -197,7 +204,7 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
     let counted = 0;
     let bytes;
     try {
-      bytes = await readBounded(response, { exact: file.size, onChunk: (n) => { counted += n; if (hit) cached += n; else loaded += n; progress({ loaded, cached }); } });
+      bytes = await readBounded(response, { signal, exact: file.size, onChunk: (n) => { counted += n; if (hit) cached += n; else loaded += n; progress({ loaded, cached }); } });
     } catch (error) {
       if (hit) cached -= counted; else loaded -= counted;
       throw error;
@@ -214,6 +221,7 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
     const file = files.get(path);
     if (!file) throw new JuliaError('integrity', `${path} is not a file of distribution ${descriptor.name}`, { stage: 'fetch' });
     const stored = await fromCache(file);
+    signal?.throwIfAborted();
     if (stored) {
       cached += stored.length;
       progress({ loaded, cached });
@@ -259,4 +267,16 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
     get loaded() { return loaded; },
     get cached() { return cached; },
   };
+}
+
+// A saved range retains its entire carrier, even when it spans just a few bytes.
+export function canStageImage(packaging, budget, engine = globalThis) {
+  if (typeof engine.InternalError !== 'function' || !Number.isSafeInteger(budget) || budget <= 0 ||
+      !Number.isSafeInteger(packaging.code.size) || packaging.code.size <= 0) return false;
+  for (const { file } of Object.values(packaging.chunks)) {
+    const size = packaging.carriers[file]?.size;
+    if (!Number.isSafeInteger(size) || size <= 0 || size > budget) return false;
+    budget -= size;
+  }
+  return true;
 }

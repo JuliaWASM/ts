@@ -1,6 +1,6 @@
 {
   "name": "@julialang/juliaw",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Run a pinned Julia WebAssembly distribution in a terminal or browser worker.",
   "type": "module",
   "license": "MIT",

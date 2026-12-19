@@ -24,7 +24,10 @@ for (const [file, digest] of entries) {
   if (file.endsWith('.mjs')) {
     for (const match of bytes.toString().matchAll(/['"]\.\/([a-z0-9-]+\.mjs)['"]/g)) imports.add(match[1]);
   }
-  if (values.from) assert.deepEqual(bytes, execFileSync('git', ['-C', values.from, 'show', `${snapshot.commit}:${file}`]), file);
+  if (values.from) {
+    const source = execFileSync('git', ['-C', values.from, 'show', `${snapshot.commit}:${file}`]);
+    assert.equal(hash(source), snapshot.upstreamFiles?.[file] ?? digest, file);
+  }
 }
 assert.deepEqual([...imports].sort(), Object.keys(snapshot.files).filter((file) => file.endsWith('.mjs')).sort());
 if (values.julia) assert.deepEqual(read('wasm-host.json'), execFileSync('git',

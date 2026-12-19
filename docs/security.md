@@ -10,11 +10,11 @@ For [self-hosting](hosting.md), serve the page and the full browser directory on
 
 ## Verify the CDN code
 
-Replace the loader tag in the [plain HTML example](sites.md#plain-html) with this one for 0.2.3.
+Replace the loader tag in the [plain HTML example](sites.md#plain-html) with this one for 0.2.4.
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2.3/browser/juliaw.js"
-        integrity="sha256-gPu7hBXli7TPL+qFLAqYw8Ce0piii81tCJoahbpyaxw=" crossorigin="anonymous"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2.4/browser/juliaw.js"
+        integrity="sha256-vpDW2xXHwclBn1cvsOjTB+Ei3e8iLLDniluUmsSqAl0=" crossorigin="anonymous"></script>
 ```
 
 The browser checks `juliaw.js` with Subresource Integrity (SRI). That file supplies the integrity hash for `cdn-loader.js`, which includes the release catalogue and the size and SHA-256 of `cdn-worker.mjs`. The loader fetches the worker without credentials or redirects, checks the bytes, then runs those exact bytes as a blob. The worker has no imports. The loader verifies the distribution descriptor and the worker verifies each file by size and SHA-256, including cached bytes.
@@ -29,7 +29,7 @@ For the README’s jsDelivr `@0.2` example, put the page code in a separate same
 Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src blob:; connect-src 'self' https://wasm-dist.julialang.workers.dev https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2/browser/cdn-worker.mjs
 ```
 
-For the exact SRI tag or the GitHub tag, change `@0.2/` in the worker URL to `@0.2.3/`. For unpkg use `https://unpkg.com` in `script-src` and `https://unpkg.com/@julialang/juliaw@0.2.3/browser/cdn-worker.mjs` as the worker URL in `connect-src`.
+For the exact SRI tag or the GitHub tag, change `@0.2/` in the worker URL to `@0.2.4/`. For unpkg use `https://unpkg.com` in `script-src` and `https://unpkg.com/@julialang/juliaw@0.2.4/browser/cdn-worker.mjs` as the worker URL in `connect-src`.
 
 For the [CDN terminal](sites.md#terminal-widget) add `style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net` for the stylesheet and xterm’s runtime styles.
 
