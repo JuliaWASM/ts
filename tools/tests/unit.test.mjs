@@ -232,6 +232,20 @@ test('initial and queued worker transfers crash and settle the session on DataCl
   }
 });
 
+test('a worker that fails after its modules loaded is not reported as a script that did not load', async () => {
+  for (const [messages, stage, text] of [[[], 'load', /failed to load/], [[{ type: 'loaded' }], 'start', /worker failed$/],
+    [[{ type: 'loaded' }, { type: 'started', times: {}, downloaded: 0, cached: 0, persistent: [] }], 'run', /worker failed$/]]) {
+    const worker = { postMessage() {}, terminate() {} };
+    const session = createJulia({ distribution: 'https://reader.example/distribution.json', worker: () => worker });
+    session.boot().catch(() => {});
+    for (const data of messages) worker.onmessage({ data });
+    worker.onerror({});
+    const { error } = await session.done;
+    assert.deepEqual([error.code, error.stage], ['worker', stage]);
+    assert.match(error.message, text);
+  }
+});
+
 test('the default worker at the document root requires an explicit root scope', async (t) => {
   for (const [object, key, value] of [
     [globalThis, 'location', { href: 'http://127.0.0.1/', origin: 'http://127.0.0.1' }],

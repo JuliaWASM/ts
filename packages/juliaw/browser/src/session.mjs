@@ -325,7 +325,8 @@ class Session {
         return;
       }
       const fail = (error) => this.#finish({ kind: 'crash', error });
-      worker.onerror = (e) => { e.preventDefault?.(); fail(workerFailure(e, this.#state === 'booting' ? 'load' : 'run')); };
+      let loaded = false;
+      worker.onerror = (e) => { e.preventDefault?.(); fail(workerFailure(e, !loaded ? 'load' : this.#state === 'booting' ? 'start' : 'run')); };
       worker.onmessageerror = () => fail(new JuliaError('protocol', 'a message from the worker could not be read', { stage: this.#state }));
       signal?.addEventListener('abort', () => {
         if (this.#state === 'booting') this.#finish({ kind: 'crash', error: new JuliaError('cancelled', 'start was cancelled', { stage: 'boot' }) });
@@ -339,6 +340,7 @@ class Session {
           return;
         }
         switch (m.type) {
+          case 'loaded': loaded = true; break;
           case 'described':
             this.#descriptor = m.descriptor;
             this.richDisplayChannel = m.richDisplay;
