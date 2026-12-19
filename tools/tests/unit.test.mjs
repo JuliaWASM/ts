@@ -416,7 +416,7 @@ async function splitFixture() {
   return { bytes, manifest, read, response, compile };
 }
 
-async function packagedFailure(t, { budget, wrongHash = false, guest }) {
+async function packagedFailure(t, { budget, wrongHash = false, guest, lostCode = false }) {
   const { bytes, manifest, read } = await splitFixture();
   const objects = new Map();
   async function file(path, role, value) {
@@ -424,25 +424,28 @@ async function packagedFailure(t, { budget, wrongHash = false, guest }) {
     objects.set(base + path, data);
     return { path, role, size: data.length, sha256: await sha256(data) };
   }
-  const code = await file('code', 'code', bytes);
+  const cut = lostCode ? bytes.length - 4 : bytes.length;
+  const code = await file('code', 'code', bytes.subarray(0, cut));
+  const rest = lostCode && await file('rest', 'code', bytes.subarray(cut));
   const data = await file('data', 'data', Buffer.concat(manifest.chunks.map(read)));
   const image = { format: 'split-packaged/1', module: 'a.wasm', manifest: 'a.wasm.data.json', packaging: 'packaging.json',
-    code: { size: code.size, sha256: wrongHash ? '0'.repeat(64) : code.sha256 } };
+    code: { size: bytes.length, sha256: wrongHash ? '0'.repeat(64) : await sha256(bytes) } };
   let offset = 0;
   const chunks = {};
   for (const { name, size } of manifest.chunks) {
     chunks[name] = { file: 'data', offset, length: size };
     offset += size;
   }
-  const packaging = { version: 1, module: image.module, manifest: image.manifest, carriers: { code, data }, chunks,
-    code: { ...image.code, pieces: [{ file: 'code', offset: 0, length: code.size }] }, fs: { parts: [], files: [] } };
-  const files = [code, data, await file(image.manifest, 'manifest', manifest), await file(image.packaging, 'packaging', packaging)];
+  const packaging = { version: 1, module: image.module, manifest: image.manifest, carriers: { code, data, ...(rest && { rest }) }, chunks,
+    code: { ...image.code, pieces: [{ file: 'code', offset: 0, length: cut }, ...(rest ? [{ file: 'rest', offset: 0, length: rest.size }] : [])] }, fs: { parts: [], files: [] } };
+  const files = [code, data, ...(rest ? [rest] : []), await file(image.manifest, 'manifest', manifest), await file(image.packaging, 'packaging', packaging)];
   const pin = await file('distribution.json', null, {
     schema: descriptor.schema, name: 'fixture', version: '1', hostContract: 1, target: 'wasm32-wasip1',
     julia: { version: '1' }, requires: HOST_REQUIRES, memory: { initialPages: 1, maximumPages: null },
     launch: { args: [] }, files, totalBytes: files.reduce((n, f) => n + f.size, 0), image,
   });
   if (guest) objects.delete(base + data.path);
+  if (lostCode) objects.delete(base + rest.path);
   const worker = new Worker(new URL('./session-worker.mjs', import.meta.url), { workerData: objects });
   t.after(() => worker.terminate());
   const crash = new Promise((resolve, reject) => {
@@ -459,6 +462,13 @@ test('packaged code must match the pinned digest in both loading modes', { timeo
   for (const budget of [40, 0]) {
     const failure = await packagedFailure(t, { budget, wrongHash: true });
     assert.match(failure.message, /SHA-256 mismatch/);
+  }
+});
+
+test('a code file lost during streaming compilation is reported as the download error it is', { timeout: 5000 }, async t => {
+  for (const budget of [60, 0]) {
+    const failure = await packagedFailure(t, { budget, lostCode: true });
+    assert.deepEqual([failure.code, failure.stage, failure.path], ['network', 'fetch', 'rest']);
   }
 });
 

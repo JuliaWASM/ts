@@ -135,7 +135,8 @@ function codeStream(pieces, assets) {
       assets.forget(pieces[k].file);
       return bytes.subarray(pieces[k].offset, pieces[k].offset + pieces[k].length);
     });
-    p.catch(() => {});
+    // Streaming compilation replaces a stream's error with its own, so the cause is recorded here.
+    p.catch((error) => startup.abort(error));
     return p;
   };
   return new ReadableStream({
