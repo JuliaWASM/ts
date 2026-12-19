@@ -253,7 +253,6 @@ async function start({ spec, sources: rawSources, hooks, options }) {
     return bytes.subarray(chunk.offset, chunk.offset + chunk.length);
   }
   const staging = stageImage ? {
-    codeSize: packaging.code.size,
     abort: (error) => startup.abort(error),
     read(chunk) {
       const range = packaging.chunks[chunk.name];
@@ -333,7 +332,7 @@ async function start({ spec, sources: rawSources, hooks, options }) {
       files: [...guestFiles, ...files], bundles, readOnly: config.readOnly, terminal: config.terminal,
       downloadOrigin: config.network.mode === 'packages' ? new URL(config.network.proxyURL).origin : null,
       verifyImage: true,
-    }, out, { fetchAsset, staging, digest: (b) => crypto.subtle.digest('SHA-256', b), signal: startup.signal });
+    }, out, { fetchAsset, staging, expectedCode: descriptor.image.code, digest: (b) => crypto.subtle.digest('SHA-256', b), signal: startup.signal });
   } finally {
     parts = null;
     supplied = null;

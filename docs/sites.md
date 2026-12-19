@@ -14,7 +14,7 @@ Use **jsDelivr npm** for the example. CDN mode starts with 0.2.2. The `@0.2` ran
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2.4/browser/juliaw.js"
-        integrity="sha256-vpDW2xXHwclBn1cvsOjTB+Ei3e8iLLDniluUmsSqAl0=" crossorigin="anonymous"></script>
+        integrity="sha256-e9g+eLs3i8q1tY5CkNXtZG+eEKMUkHsO6gt5TQ7wAGQ=" crossorigin="anonymous"></script>
 ```
 
 The browser checks the tag and the loader it requests. The loader checks the standalone worker before running it. [How verification works](security.md#verify-the-cdn-code)

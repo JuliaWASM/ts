@@ -130,7 +130,7 @@ export function delivery(moduleURL, pageOrigin, options) {
   return { scope: new URL('../', url) };
 }
 
-const workerPin = {"size":209803,"sha256":"29810c6de3431aa9d00b0981449818a499d86a10e294b0bf413e614f66c01efa"};
+const workerPin = {"size":210010,"sha256":"fb8d0668905619430f1fde715d4b83428a051ef03ad8d930808118677e5ce6e6"};
 
 async function verifiedWorker(scope, signal) {
   const url = new URL('cdn-worker.mjs', scope);

@@ -41,11 +41,12 @@ async function readMarker(response) {
 }
 
 export async function compileImage(request, url, manifestRequest, verify, signal,
-  fetchAsset = globalThis.fetch, digest = browserDigest, identify = false, staging) {
+  fetchAsset = globalThis.fetch, digest = browserDigest, identify = false, staging, expectedCode) {
   const sha256 = async (bytes) => hex(new Uint8Array(await digest(bytes)));
   const response = await checkedResponse(request, url);
   const marker = await readMarker(response);
   if (marker === null) {
+    if (expectedCode) throw new Error('packaged module is missing its split image marker');
     const identity = identify ? (async () => {
       try {
         const bytes = await response.clone().arrayBuffer();
@@ -58,15 +59,16 @@ export async function compileImage(request, url, manifestRequest, verify, signal
     if (imageMarker(module) !== null) throw new Error('split image marker must be the first Wasm section');
     return { module, ...boot };
   }
-  const expected = staging?.codeSize;
-  const stage = verify && Number.isSafeInteger(expected) && expected > 0;
+  const expected = expectedCode?.size;
+  const stage = staging && verify && Number.isSafeInteger(expected) && expected > 0;
   let preloaded;
   const manifestReady = manifestRequest.then(async (manifest) => {
     if (!manifest) throw new Error(`split image requires its ${IMAGE_MANIFEST_SUFFIX} manifest`);
     checkImageIdentity(marker, await sha256(manifestIdentityBytes(manifest)));
     signal.throwIfAborted();
+    if (Number.isSafeInteger(expected) && expected > 0) checkImageSize(url, manifest.code.size, expected);
+    if (expectedCode) checkImageHash(url, manifest.code.sha256, expectedCode.sha256);
     if (stage) {
-      checkImageSize(url, manifest.code.size, expected);
       preloaded = await stageImageData(manifest, staging.read, sha256, signal);
     } else preloaded = webImageData(manifest, url, verify, fetchAsset, sha256, signal);
     return manifest;
@@ -91,7 +93,7 @@ export async function compileImage(request, url, manifestRequest, verify, signal
   const [module, manifest, codeDigest] = await Promise.all([WebAssembly.compileStreaming(code), manifestReady, hash]);
   checkImageIdentity(imageMarker(module), marker);
   checkImageSize(url, received, manifest.code.size);
-  if (verify) checkImageHash(url, codeDigest, manifest.code.sha256);
+  if (verify) checkImageHash(url, codeDigest, expectedCode?.sha256 ?? manifest.code.sha256);
   return { module, imageData: {
     count: manifest.chunks.length,
     forInstance() {

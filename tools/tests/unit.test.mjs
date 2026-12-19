@@ -1,3 +1,4 @@
+import { Worker } from 'node:worker_threads';
 import { manifestIdentityBytes } from '../../packages/juliaw/browser/host/image-data.mjs';
 import { compileImage } from '../../packages/juliaw/browser/host/image-data-web.mjs';
 import { boot } from '../../packages/juliaw/browser/host/web-run.mjs';
@@ -7,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { assetReader, canStageImage, readBounded, resolveDistribution, sha256 } from '../../packages/juliaw/browser/src/assets.mjs';
-import { launchConfig, validateDescriptor, checkPackaging, JuliaError } from '../../packages/juliaw/browser/src/descriptor.mjs';
+import { HOST_REQUIRES, launchConfig, validateDescriptor, checkPackaging, JuliaError } from '../../packages/juliaw/browser/src/descriptor.mjs';
 import { edgeBase, objectKey, validateRelease } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 import { route, selection, assetBase } from '../../packages/juliaw/browser/src/site.mjs';
 import { singleRange } from '../../packages/juliaw/browser/src/range.mjs';
@@ -409,16 +410,61 @@ async function splitFixture() {
     headers: { 'Content-Type': 'application/wasm', 'Content-Length': '1' },
   });
   const read = ({ name }) => parts[parseInt(name)];
-  const compile = (staging, body, fetch) => compileImage(response(body), base + 'a.wasm',
-    Promise.resolve(manifest), true, new AbortController().signal, fetch, undefined, false, staging);
+  const pinned = { ...manifest.code };
+  const compile = (staging, body, fetch, expectedCode = pinned) => compileImage(response(body), base + 'a.wasm',
+    Promise.resolve(manifest), true, new AbortController().signal, fetch, undefined, false, staging, expectedCode);
   return { bytes, manifest, read, response, compile };
 }
 
+async function packagedFailure(t, { budget, wrongHash = false }) {
+  const { bytes, manifest, read } = await splitFixture();
+  const objects = new Map();
+  async function file(path, role, value) {
+    const data = value instanceof Uint8Array ? value : new TextEncoder().encode(JSON.stringify(value));
+    objects.set(base + path, data);
+    return { path, role, size: data.length, sha256: await sha256(data) };
+  }
+  const code = await file('code', 'code', bytes);
+  const data = await file('data', 'data', Buffer.concat(manifest.chunks.map(read)));
+  const image = { format: 'split-packaged/1', module: 'a.wasm', manifest: 'a.wasm.data.json', packaging: 'packaging.json',
+    code: { size: code.size, sha256: wrongHash ? '0'.repeat(64) : code.sha256 } };
+  let offset = 0;
+  const chunks = {};
+  for (const { name, size } of manifest.chunks) {
+    chunks[name] = { file: 'data', offset, length: size };
+    offset += size;
+  }
+  const packaging = { version: 1, module: image.module, manifest: image.manifest, carriers: { code, data }, chunks,
+    code: { ...image.code, pieces: [{ file: 'code', offset: 0, length: code.size }] }, fs: { parts: [], files: [] } };
+  const files = [code, data, await file(image.manifest, 'manifest', manifest), await file(image.packaging, 'packaging', packaging)];
+  const pin = await file('distribution.json', null, {
+    schema: descriptor.schema, name: 'fixture', version: '1', hostContract: 1, target: 'wasm32-wasip1',
+    julia: { version: '1' }, requires: HOST_REQUIRES, memory: { initialPages: 1, maximumPages: null },
+    launch: { args: [] }, files, totalBytes: files.reduce((n, f) => n + f.size, 0), image,
+  });
+  const worker = new Worker(new URL('./session-worker.mjs', import.meta.url), { workerData: objects });
+  t.after(() => worker.terminate());
+  const crash = new Promise((resolve, reject) => {
+    worker.on('error', reject);
+    worker.on('message', message => { if (message.type === 'crash') resolve(message.error); });
+  });
+  worker.postMessage({ type: 'boot', spec: { kind: 'pin', size: pin.size, sha256: pin.sha256 },
+    hooks: 0, sources: [{ kind: 'base', url: base }], options: { cache: false, imageStagingBytes: budget } });
+  return crash;
+}
+
+test('packaged code must match the pinned digest in both loading modes', { timeout: 5000 }, async t => {
+  for (const budget of [40, 0]) {
+    const failure = await packagedFailure(t, { budget, wrongHash: true });
+    assert.match(failure.message, /SHA-256 mismatch/);
+  }
+});
+
 test('out-of-order data is verified and placed synchronously in extent order', async () => {
-  const { bytes, read, compile } = await splitFixture();
+  const { read, compile } = await splitFixture();
   const first = Promise.withResolvers();
   let requests = 0;
-  const image = await compile({ codeSize: bytes.length, read(chunk) {
+  const image = await compile({ read(chunk) {
     requests++;
     if (chunk.name.startsWith('0.')) return first.promise;
     if (requests === 5) first.resolve(Uint8Array.of(1, 2, 3));
@@ -434,15 +480,18 @@ test('out-of-order data is verified and placed synchronously in extent order', a
 test('unknown package length uses streaming, with both data and code checks intact', async () => {
   const { bytes, manifest, read, compile } = await splitFixture();
   const image = await compile({ read: assert.fail }, bytes, async url =>
-    new Response(read({ name: url.pathname.split('/').pop() })));
+    new Response(read({ name: url.pathname.split('/').pop() })), null);
   const instance = await WebAssembly.instantiate(image.module);
   await image.imageData.forInstance().initialize(instance);
   assert.deepEqual([...new Uint8Array(instance.exports.memory.buffer, 0, 6)], [1, 3, 4, 6, 7, 8]);
-  const staging = { codeSize: bytes.length, read };
+  const staging = { read };
   await assert.rejects(compile({ ...staging, read: c => new Uint8Array(c.size) }), /SHA-256 mismatch/);
   await assert.rejects(compile({ ...staging, read: () => new Uint8Array(4) }), /expected 3 bytes/);
   await assert.rejects(compile(staging, Uint8Array.of(...bytes, 0)), /expected .* bytes/);
   await assert.rejects(compile(staging, bytes.slice(0, -1)), /expected .* bytes/);
+  const changed = bytes.slice();
+  changed[bytes.length - 4] ^= 1;
+  await assert.rejects(compile(staging, changed), /SHA-256 mismatch/);
   manifest.code.sha256 = '0'.repeat(64);
   await assert.rejects(compile(staging), /SHA-256 mismatch/);
   manifest.extents[0].offset++;
@@ -450,12 +499,12 @@ test('unknown package length uses streaming, with both data and code checks inta
 });
 
 test('first lane failure interrupts sibling reads and blocks later requests', async () => {
-  const { bytes, manifest, response } = await splitFixture();
+  const { manifest, response } = await splitFixture();
   const startup = new AbortController();
   const reason = new Error('interrupted download');
   const fail = Promise.withResolvers();
   let requests = 0, cancelled = 0;
-  const staging = { codeSize: bytes.length, abort: error => startup.abort(error), read(chunk) {
+  const staging = { abort: error => startup.abort(error), read(chunk) {
     requests++;
     if (requests === 1) return fail.promise;
     if (requests === 4) fail.reject(reason);
@@ -463,7 +512,7 @@ test('first lane failure interrupts sibling reads and blocks later requests', as
     return readBounded(new Response(body), { exact: chunk.size, signal: startup.signal });
   } };
   const fetchAsset = async url => String(url).endsWith('.json') ? Response.json(manifest) : response();
-  await assert.rejects(boot({ module: base + 'a.wasm' }, () => {}, { fetchAsset, staging, signal: startup.signal }),
+  await assert.rejects(boot({ module: base + 'a.wasm' }, () => {}, { fetchAsset, staging, expectedCode: manifest.code, signal: startup.signal }),
     error => error === reason);
   assert.equal(startup.signal.reason, reason);
   assert.equal(requests, 4);

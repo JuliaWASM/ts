@@ -105,7 +105,7 @@ export function compileModule(url) {
 
 const splitImages = new WeakMap();
 
-export async function loadImage(url, { verify = true, signal, fetchAsset = globalThis.fetch, digest, identify = false, staging } = {}) {
+export async function loadImage(url, { verify = true, signal, fetchAsset = globalThis.fetch, digest, identify = false, staging, expectedCode } = {}) {
   const moduleURL = new URL(url, globalThis.location?.href);
   const abort = new AbortController();
   const loading = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
@@ -114,7 +114,7 @@ export async function loadImage(url, { verify = true, signal, fetchAsset = globa
   let imageData;
   try {
     const [image, is64] = await Promise.all([
-      compileImage(fetchAsset(moduleURL, { signal: loading }), moduleURL, manifest, verify, loading, fetchAsset, digest, identify, staging),
+      compileImage(fetchAsset(moduleURL, { signal: loading }), moduleURL, manifest, verify, loading, fetchAsset, digest, identify, staging, expectedCode),
       urlIs64(moduleURL, loading, fetchAsset),
     ]);
     ({ imageData } = image);
@@ -238,7 +238,7 @@ export async function start({ module, is64, sys, args, env, preopens = [{ host: 
 // Without a `pid`, a module with a persistent mount gets one
 // that differs from the previous session's on that store, so that the pid
 // files that session left behind name a process that no longer exists.
-export async function boot(config, out, { fetchAsset = globalThis.fetch, digest, onMemory, signal, staging } = {}) {
+export async function boot(config, out, { fetchAsset = globalThis.fetch, digest, onMemory, signal, staging, expectedCode } = {}) {
   const t0 = performance.now();
   const times = {};
   const mark = (what) => { times[what] = Math.round(performance.now() - t0); };
@@ -253,7 +253,7 @@ export async function boot(config, out, { fetchAsset = globalThis.fetch, digest,
     const identify = Boolean((config.packageBundle || config.packageService) && depot !== '');
     const stackProbe = staging && config.engineStack == null ? measureEngineStack({ kinds: ['jspi'] }) : null;
     stackProbe?.catch(() => {});
-    const loaded = loadImage(config.module, { verify: config.verifyImage, signal: loading, fetchAsset, digest, identify, staging });
+    const loaded = loadImage(config.module, { verify: config.verifyImage, signal: loading, fetchAsset, digest, identify, staging, expectedCode });
     loaded.catch((error) => staging?.abort(error));
     if (config.persist?.length && typeof document !== 'undefined') navigator.storage?.persist?.().catch(() => {});
     let dev = 2;
