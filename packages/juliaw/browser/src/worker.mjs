@@ -217,6 +217,7 @@ async function start({ spec, sources: rawSources, hooks, options }) {
   const cacheName = options.cache === false ? null : (options.cache?.name ?? `julia-distribution:${descriptor.name}`);
   const assets = assetReader({ descriptor, sources: mirrors, resolve: resolveHook, cacheName,
     prune: options.cache?.prune ?? true, progress, fetch: netFetch, signal: startup.signal });
+  const stored = assets.stored(descriptor.files.map((f) => f.path));
   let packaging;
   try { packaging = JSON.parse(new TextDecoder().decode(await assets.bytes(descriptor.image.packaging))); }
   catch (e) { if (e instanceof JuliaError) throw e; throw new JuliaError('integrity', `packaging: ${e.message}`, { stage: 'verify' }); }
@@ -225,6 +226,9 @@ async function start({ spec, sources: rawSources, hooks, options }) {
   total = Object.values(packaging.carriers).reduce((n, c) => n + c.size, 0) +
     descriptor.files.find((f) => f.path === descriptor.image.packaging).size +
     descriptor.files.find((f) => f.path === descriptor.image.manifest).size;
+  const isStored = new Set(await stored);
+  post({ type: 'stage', stage: 'fetch', files: [descriptor.image.packaging, descriptor.image.manifest, ...Object.keys(packaging.carriers)]
+    .map((path) => ({ path, size: descriptor.files.find((f) => f.path === path).size, stored: isStored.has(path) })) });
   mark('packaging');
 
   const stageImage = spec.kind === 'pin' && canStageImage(packaging, options.imageStagingBytes);
@@ -303,6 +307,20 @@ async function start({ spec, sources: rawSources, hooks, options }) {
     .filter((f, i) => !config.bundles.some((b) => guestIndex.get(b.file) === i));
   guardNetwork(config.network);
   stage = 'start';
+  const reached = (name) => { stage = name; post({ type: 'stage', stage: name }); };
+  // The host reports memory only once instantiation has succeeded. The call itself tells an image
+  // that did not compile from one whose memory could not be allocated. The stack probe has no imports.
+  const { instantiate } = WebAssembly;
+  WebAssembly.instantiate = (module, imports) => {
+    if (imports) { WebAssembly.instantiate = instantiate; reached('instantiate'); }
+    return instantiate(module, imports);
+  };
+  const imageFailed = (error) => {
+    // Ending the start for another reason aborts the image too. That reason is the one to report.
+    if (error?.name === 'AbortError') return;
+    if (stage === 'start') stage = 'compile';
+    startup.abort(error);
+  };
   let flushHome = null;
   const filters = new Map();
   const filter = (fd) => {
@@ -333,8 +351,9 @@ async function start({ spec, sources: rawSources, hooks, options }) {
       downloadOrigin: config.network.mode === 'packages' ? new URL(config.network.proxyURL).origin : null,
       verifyImage: true,
     }, out, { fetchAsset, staging, expectedCode: descriptor.image.code, signal: startup.signal,
-      onImageError: error => startup.abort(error) }));
+      onMemory: () => reached('place'), onImageError: imageFailed }));
   } finally {
+    WebAssembly.instantiate = instantiate;
     parts = null;
     supplied = null;
     spare?.cancel().catch(() => {});

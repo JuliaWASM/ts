@@ -113,7 +113,8 @@ export declare class JuliaError extends Error {
   constructor(code: FailureCode, message: string, fields?: { stage?: string; missing?: Feature[]; expected?: unknown; found?: unknown; path?: string; attempts?: string[] });
   readonly name: "JuliaError";
   readonly code: FailureCode;
-  /** Where it happened: describe, probe, fetch, verify, start, run, close, store, load. */
+  /** Where it happened: load, describe, probe, fetch, verify, start, compile, instantiate, place, run, close, store.
+   * "start" covers preparing the guest's files while the image loads. */
   readonly stage: string;
   readonly missing?: Feature[];
   readonly expected?: unknown;
@@ -161,6 +162,16 @@ export interface Options {
 
 export interface Output { fd: 1 | 2; bytes: Bytes; sequence: number }
 export interface Progress { phase: "fetch" | "start" | "run"; loaded: number; total: number; cached: number }
+/** Startup milestones, each at most once and in this order. A start that fails reports only those it reached.
+ * - "fetch": the descriptor and packaging file are read and the image is about to be requested. `files` are the
+ *   packaging file, the image manifest and the image's carriers. Other distribution files that the launch or
+ *   `files` option reads are not listed. `stored` says Cache Storage had an entry when startup looked. The entry is
+ *   verified on use and downloaded again if bad.
+ * - "instantiate": the image is compiled and verified, and its memory is about to be allocated.
+ * - "place": the memory exists and the image data is about to be written into it. Unless the image was staged, data
+ *   files may still be downloading from "instantiate" on. */
+export type StartupStage = { stage: "fetch"; files: { path: string; size: number; stored: boolean }[] }
+  | { stage: "instantiate" } | { stage: "place" };
 export interface Ready {
   kind: "started";
   times: Record<string, unknown>;
@@ -183,6 +194,7 @@ export interface Events {
   display: Display;
   output: Output;
   progress: Progress;
+  stage: StartupStage;
   exit: Exit;
   crash: JuliaError;
   end: End;

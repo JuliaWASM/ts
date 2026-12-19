@@ -25,6 +25,9 @@ Both ends check every message on arrival: the `type` must be one the receiver ac
 | `{type: 'loaded'}` | The worker's modules loaded. |
 | `{type: 'described', descriptor, richDisplay}` | The checked descriptor and the rich display channel (or null). |
 | `{type: 'progress', phase, loaded, total, cached}` | At most every 100 ms while fetching. |
+| `{type: 'stage', stage: 'fetch', files}` | Once, after the descriptor and packaging file are read and before the image is requested. `files`: `[{path, size, stored}]` for the packaging file, the image manifest and the carriers, not for other distribution files the launch reads. `stored`: Cache Storage had an entry when startup looked (not verified yet). |
+| `{type: 'stage', stage: 'instantiate'}` | Once, when the image is compiled and verified and its memory is about to be allocated. |
+| `{type: 'stage', stage: 'place'}` | Once, when the memory exists and image data is about to be written into it. Data may still be downloading unless the image was staged. |
 | `{type: 'resolve', id, index, file}` | Ask mirror hook `index` for `file` (`{path, size, sha256, role}`). |
 | `{type: 'started', times, downloaded, cached, persistent}` | Julia runs (first suspension). |
 | `{type: 'out', fd, bytes, sequence}` | Output of fd 1 or 2, in order, with this session's rich display frames removed. |

@@ -7,7 +7,7 @@ import { readFile, mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { assetReader, canStageImage, readBounded, resolveDistribution, sha256, withImageStaging } from '../../packages/juliaw/browser/src/assets.mjs';
+import { CACHE_KEY, assetReader, canStageImage, readBounded, resolveDistribution, sha256, withImageStaging } from '../../packages/juliaw/browser/src/assets.mjs';
 import { HOST_REQUIRES, launchConfig, validateDescriptor, checkPackaging, JuliaError } from '../../packages/juliaw/browser/src/descriptor.mjs';
 import { edgeBase, objectKey, validateRelease } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 import { route, selection, assetBase } from '../../packages/juliaw/browser/src/site.mjs';
@@ -416,7 +416,7 @@ async function splitFixture() {
   return { bytes, manifest, read, response, compile };
 }
 
-async function packagedFailure(t, { budget, wrongHash = false, guest, lostCode = false }) {
+async function packagedFailure(t, { budget, wrongHash = false, guest, lostData = Boolean(guest), stages = [], lostCode = false, noMemory = false }) {
   const { bytes, manifest, read } = await splitFixture();
   const objects = new Map();
   async function file(path, role, value) {
@@ -444,13 +444,17 @@ async function packagedFailure(t, { budget, wrongHash = false, guest, lostCode =
     julia: { version: '1' }, requires: HOST_REQUIRES, memory: { initialPages: 1, maximumPages: null },
     launch: { args: [] }, files, totalBytes: files.reduce((n, f) => n + f.size, 0), image,
   });
-  if (guest) objects.delete(base + data.path);
+  if (lostData) objects.delete(base + data.path);
   if (lostCode) objects.delete(base + rest.path);
+  if (noMemory) objects.set('refuse memory', true);
   const worker = new Worker(new URL('./session-worker.mjs', import.meta.url), { workerData: objects });
   t.after(() => worker.terminate());
   const crash = new Promise((resolve, reject) => {
     worker.on('error', reject);
-    worker.on('message', message => { if (message.type === 'crash') resolve(message.error); });
+    worker.on('message', message => {
+      if (message.type === 'stage') stages.push(message);
+      if (message.type === 'crash') resolve(message.error);
+    });
   });
   worker.postMessage({ type: 'boot', spec: { kind: 'pin', size: pin.size, sha256: pin.sha256 },
     hooks: 0, sources: [{ kind: 'base', url: base }], options: { cache: false, imageStagingBytes: budget,
@@ -462,6 +466,7 @@ test('packaged code must match the pinned digest in both loading modes', { timeo
   for (const budget of [40, 0]) {
     const failure = await packagedFailure(t, { budget, wrongHash: true });
     assert.match(failure.message, /SHA-256 mismatch/);
+    assert.equal(failure.stage, 'compile');
   }
 });
 
@@ -469,6 +474,57 @@ test('a code file lost during streaming compilation is reported as the download 
   for (const budget of [60, 0]) {
     const failure = await packagedFailure(t, { budget, lostCode: true });
     assert.deepEqual([failure.code, failure.stage, failure.path], ['network', 'fetch', 'rest']);
+  }
+});
+
+test('startup stages name the image files first and placement only once memory exists', { timeout: 5000 }, async t => {
+  for (const budget of [40, 0]) {
+    const stages = [];
+    const failure = await packagedFailure(t, { budget, stages });
+    assert.match(failure.message, /no _start function/);
+    assert.deepEqual(stages.map(({ stage }) => stage), ['fetch', 'instantiate', 'place']);
+    assert.equal(failure.stage, 'place');
+    assert.deepEqual(stages[0].files.map(({ path, stored }) => [path, stored]),
+      [['packaging.json', false], ['a.wasm.data.json', false], ['code', false], ['data', false]]);
+    assert(stages[0].files.every(({ size }) => size > 0));
+    const early = [];
+    await packagedFailure(t, { budget, stages: early, wrongHash: true });
+    assert.deepEqual(early.map(({ stage }) => stage), ['fetch']);
+  }
+});
+
+test('memory refused for a compiled image is a failure to instantiate it', { timeout: 5000 }, async t => {
+  for (const budget of [40, 0]) {
+    const stages = [];
+    const failure = await packagedFailure(t, { budget, stages, noMemory: true });
+    assert.match(failure.message, /Out of memory/);
+    assert.deepEqual([failure.code, failure.stage], ['julia', 'instantiate']);
+    assert.deepEqual(stages.map(({ stage }) => stage), ['fetch', 'instantiate']);
+  }
+});
+
+test('a session relays well-formed startup stages and refuses malformed ones', async () => {
+  const worker = { postMessage() {}, terminate() {} };
+  const open = () => {
+    const session = createJulia({ distribution: 'https://reader.example/distribution.json', worker: () => worker });
+    const seen = [];
+    session.on('stage', (value) => seen.push(value));
+    session.boot().catch(() => {});
+    return { session, seen };
+  };
+  const files = [{ path: 'code', size: 1, stored: true }];
+  const { session, seen } = open();
+  worker.onmessage({ data: { type: 'stage', stage: 'fetch', files } });
+  worker.onmessage({ data: { type: 'stage', stage: 'instantiate' } });
+  worker.onmessage({ data: { type: 'stage', stage: 'place' } });
+  assert.deepEqual(seen, [{ stage: 'fetch', files }, { stage: 'instantiate' }, { stage: 'place' }]);
+  await session.terminate();
+  for (const bad of [{}, { stage: 'other' }, { stage: 'fetch' }, { stage: 'fetch', files: [{ path: 'code', size: -1, stored: true }] },
+    { stage: 'fetch', files: [{ path: 'code', size: 1 }] }]) {
+    const { session, seen } = open();
+    worker.onmessage({ data: { type: 'stage', ...bad } });
+    assert.equal((await session.done).error.code, 'protocol');
+    assert.deepEqual(seen, []);
   }
 });
 
@@ -540,17 +596,21 @@ test('cache misses and corrupt entries recover through the bounded verified read
     match: () => stored && new Response(stored),
     async put(key, response) { stored = new Uint8Array(await response.arrayBuffer()); },
     delete() { deletes++; stored = null; },
+    keys: async () => stored ? [new Request(CACHE_KEY + file.sha256)] : [],
   };
   Object.defineProperty(globalThis, 'caches', { configurable: true, value: { open: async () => cache } });
   t.after(() => Reflect.deleteProperty(globalThis, 'caches'));
-  const reader = () => assetReader({ descriptor: { files: [file] }, sources: [{ kind: 'base', url: base }],
+  const other = { path: 'other.wasm', size: 1, sha256: '0'.repeat(64) };
+  const reader = () => assetReader({ descriptor: { files: [file, other] }, sources: [{ kind: 'base', url: base }],
     cacheName: 'test', fetch() { downloads++; return new Response(part); }, progress() {} });
   for (const bad of [null, Uint8Array.of(43), Uint8Array.of(42, 42)]) {
     stored = bad;
     const cold = reader();
+    assert.deepEqual(await cold.stored([file.path, other.path]), bad ? [file.path] : []);
     assert.deepEqual(await cold.bytes(file.path), part);
     assert.deepEqual([cold.loaded, cold.cached], [1, 0]);
     const warm = reader();
+    assert.deepEqual(await warm.stored([file.path, other.path]), [file.path]);
     assert.deepEqual(await warm.bytes(file.path), part);
     assert.deepEqual([warm.loaded, warm.cached], [0, 1]);
   }
@@ -589,6 +649,14 @@ test('a failed data lane cancels a stalled guest file and reports the first erro
   assert.equal(failure.code, 'network');
   assert.equal(failure.path, 'data');
   await cancelled.promise;
+});
+
+test('a failed guest file is reported instead of the image load it stops', { timeout: 5000 }, async t => {
+  for (const budget of [40, 0]) {
+    const guest = new ReadableStream({ start(out) { out.enqueue(Uint8Array.of(1)); out.error(new RangeError('broken guest file')); } });
+    const failure = await packagedFailure(t, { budget, guest, lostData: false });
+    assert.deepEqual([failure.code, failure.stage, failure.message], ['julia', 'start', 'broken guest file']);
+  }
 });
 
 test('only one concurrent boot stages, and a failed boot is never retried', { timeout: 5000 }, async () => {

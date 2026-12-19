@@ -84,6 +84,14 @@ When you supply only a descriptor URL, you trust that server. A trusted descript
 
 For a pinned split image, `imageStagingBytes` on `createJulia` or `createRepl` sets the extra memory budget for retained data carriers. The default is zero. On SpiderMonkey, a sufficient budget lets the worker verify and keep those buffers before streaming the last code bytes. The worker holds an exclusive Web Lock during staged startup. If another tab holds the lock or the API is unavailable, the worker streams immediately. Staging can shorten startup for very large modules that trigger repeated garbage collection. Set the budget only for images and devices you have measured. Count the full carrier size for each chunk, including shared carriers each time. Allow additional headroom for compilation, hashing, cache writes and guest memory. Browsers cannot reliably report free memory. Omit the option or set it to zero to stream directly into the instance.
 
+For a progress display, listen to `progress` and `stage` before `boot()`. `progress` counts decoded bytes. `stage` marks up to three points, always in this order:
+
+- `fetch` comes after the descriptor and the packaging file are read and before the image is requested. Its `files` are the packaging file, the image manifest and the image's carriers. Distribution files that only your launch options use are not listed. `stored` says that Cache Storage had an entry when startup looked. The entry is checked when it is used, and downloaded again if it is bad.
+- `instantiate` comes when the image is compiled and verified, just before its memory is allocated.
+- `place` comes when that memory exists, just before the image data is written into it.
+
+While streaming, data files can still be downloading after `instantiate` and `place`. A failed start stops after the last point it reached, and `error.stage` names the step that failed: `fetch` or `verify` for a file, `compile`, `instantiate` or `place` for the image, `start` for preparing the guest's files.
+
 `createJulia` is lazy. The [command example](../examples/command/) uses this API with the packaged service worker. Repeated `boot()` calls share startup and resolve when Julia runs. Subscribe before boot to see early output. `on` returns an unsubscribe function. Use `stdin.write` for input, `tty.resize` for terminal dimensions and `interrupt` for cooperative interruption. A long computation may delay input until Julia yields. `close` ends input and waits up to ten seconds by default. `terminate` stops immediately and can lose unsaved changes. `done` reports exit, termination or crash.
 
 ## Files, persistence and packages

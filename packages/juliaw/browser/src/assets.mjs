@@ -4,7 +4,7 @@
 // its digest, where it is verified again on reuse.
 import { JuliaError, mirrorURL, validateDescriptor } from './descriptor.mjs';
 
-const CACHE_KEY = 'https://julia-distribution.invalid/sha256/';
+export const CACHE_KEY = 'https://julia-distribution.invalid/sha256/';
 const PARALLEL = 6;
 // The tag and a separately imported terminal adapter can use different module instances.
 export const releaseMirror = Symbol.for('@julialang/juliaw/release-mirror');
@@ -253,6 +253,17 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
   }
 
   return {
+    // Which of `paths` have an entry in Cache Storage. Entries are verified only when they are used.
+    async stored(paths) {
+      const c = await cache;
+      if (!c) return [];
+      try {
+        const keys = new Set((await c.keys()).map((request) => request.url));
+        return paths.filter((path) => keys.has(CACHE_KEY + files.get(path)?.sha256));
+      } catch {
+        return [];
+      }
+    },
     // The verified bytes of the distribution file at `path` (one fetch per path).
     bytes(path) {
       let p = loads.get(path);

@@ -22,6 +22,7 @@ const status: boolean = (await prepared.offlineStatus()).complete;
 console.log(status);
 const repl = createRepl({ ...prepared.options, size: { rows: 24, cols: 80 } });
 declare const terminal: Terminal;
+repl.on('stage', (stage) => console.log(stage.stage === 'fetch' ? stage.files.filter((file) => !file.stored).length : stage.stage));
 const detach = repl.attach(terminal);
 const ready: 'prompt' = (await repl.boot()).kind;
 console.log(ready, await repl.fs.exportHome());
