@@ -280,3 +280,20 @@ export function canStageImage(packaging, budget, engine = globalThis) {
   }
   return true;
 }
+
+export async function withImageStaging(staging, start, host = globalThis) {
+  if (!staging) return start(null);
+  let started = false;
+  try {
+    const locks = host.navigator?.locks;
+    if (locks) {
+      return await locks.request('julia-image-staging', { ifAvailable: true }, async lock => {
+        started = true;
+        return start(lock ? staging : null);
+      });
+    }
+  } catch (error) {
+    if (started) throw error;
+  }
+  return start(null);
+}

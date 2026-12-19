@@ -7,7 +7,7 @@ import { readFile, mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { assetReader, canStageImage, readBounded, resolveDistribution, sha256 } from '../../packages/juliaw/browser/src/assets.mjs';
+import { assetReader, canStageImage, readBounded, resolveDistribution, sha256, withImageStaging } from '../../packages/juliaw/browser/src/assets.mjs';
 import { HOST_REQUIRES, launchConfig, validateDescriptor, checkPackaging, JuliaError } from '../../packages/juliaw/browser/src/descriptor.mjs';
 import { edgeBase, objectKey, validateRelease } from '../../packages/juliaw/browser/src/edge-layout.mjs';
 import { route, selection, assetBase } from '../../packages/juliaw/browser/src/site.mjs';
@@ -579,4 +579,38 @@ test('a failed data lane cancels a stalled guest file and reports the first erro
   assert.equal(failure.code, 'network');
   assert.equal(failure.path, 'data');
   await cancelled.promise;
+});
+
+test('only one concurrent boot stages, and a failed boot is never retried', { timeout: 5000 }, async () => {
+  const staging = {};
+  const entered = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const first = withImageStaging(staging, async mode => {
+    entered.resolve(mode);
+    await finish.promise;
+  });
+  assert.equal(await entered.promise, staging);
+  assert.equal(await withImageStaging(staging, mode => mode), null);
+  finish.resolve();
+  await first;
+  const reason = new Error('failed to boot');
+  let calls = 0;
+  await assert.rejects(withImageStaging(staging, mode => {
+    calls++;
+    assert.equal(mode, staging);
+    throw reason;
+  }), error => error === reason);
+  assert.equal(calls, 1);
+  assert.equal(await withImageStaging(staging, mode => mode), staging);
+});
+
+test('missing or denied locks and ineligible boots stream without waiting', async () => {
+  const denied = { navigator: { locks: { async request() { throw new Error('denied'); } } } };
+  const unavailable = { get navigator() { throw new Error('unavailable'); } };
+  for (const host of [{}, denied, unavailable])
+    assert.equal(await withImageStaging({}, mode => mode, host), null);
+  let requests = 0;
+  const host = { navigator: { locks: { request() { requests++; } } } };
+  assert.equal(await withImageStaging(null, mode => mode, host), null);
+  assert.equal(requests, 0);
 });

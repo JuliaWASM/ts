@@ -1,4 +1,4 @@
-const loaderIntegrity = "sha256-nhAzde9SB/h/dEHHQ2CMntgn8dszhJoNLubgvOmSqg4=";
+const loaderIntegrity = "sha256-jAecKn+5u2SEt2wRArIIrUwfPU/Kj8X+vB96pFeYpcw=";
 
 function api() {
   const url = new URL(import.meta.url);

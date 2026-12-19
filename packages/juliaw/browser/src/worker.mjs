@@ -7,7 +7,7 @@ import { boot, errorText } from '../host/web-run.mjs';
 import { memoryIs64 } from '../host/instance.mjs';
 import { detect, support } from './features.mjs';
 import { HOST_REQUIRES, JuliaError, checkPackaging, launchConfig, mirrorBase, randomToken } from './descriptor.mjs';
-import { assetReader, canStageImage, readBounded, resolveDistribution } from './assets.mjs';
+import { assetReader, canStageImage, readBounded, resolveDistribution, withImageStaging } from './assets.mjs';
 import { terminalFilter } from './osc.mjs';
 
 const BASE = 'https://julia-distribution.invalid/';
@@ -252,7 +252,7 @@ async function start({ spec, sources: rawSources, hooks, options }) {
     assets.forget(chunk.file);
     return bytes.subarray(chunk.offset, chunk.offset + chunk.length);
   }
-  const staging = stageImage ? {
+  const candidate = stageImage ? {
     read(chunk) {
       const range = packaging.chunks[chunk.name];
       if (!range || range.length !== chunk.size)
@@ -326,13 +326,13 @@ async function start({ spec, sources: rawSources, hooks, options }) {
     }
   }, 250);
   try {
-    session = await boot({
+    session = await withImageStaging(candidate, staging => boot({
       module, args: config.args, env: config.env, dirs: config.dirs, persist: config.persist,
       files: [...guestFiles, ...files], bundles, readOnly: config.readOnly, terminal: config.terminal,
       downloadOrigin: config.network.mode === 'packages' ? new URL(config.network.proxyURL).origin : null,
       verifyImage: true,
     }, out, { fetchAsset, staging, expectedCode: descriptor.image.code, signal: startup.signal,
-      onImageError: error => startup.abort(error) });
+      onImageError: error => startup.abort(error) }));
   } finally {
     parts = null;
     supplied = null;
