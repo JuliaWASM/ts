@@ -160,7 +160,8 @@ function wireOptions(options) {
 const REPLIES = {
   loaded: () => true,
   described: (m) => isObject(m.descriptor) && (m.richDisplay === null || typeof m.richDisplay === 'string'),
-  progress: (m) => typeof m.phase === 'string' && isCount(m.loaded) && isCount(m.total) && isCount(m.cached),
+  progress: (m) => typeof m.phase === 'string' && isCount(m.loaded) && isCount(m.total) && isCount(m.cached) &&
+    isObject(m.received) && Object.values(m.received).every(isCount),
   stage: (m) => m.stage === 'instantiate' || m.stage === 'place' || m.stage === 'fetch' && Array.isArray(m.files) &&
     m.files.every((f) => isObject(f) && typeof f.path === 'string' && isIndex(f.size) && typeof f.stored === 'boolean'),
   resolve: (m) => isIndex(m.id) && isIndex(m.index) && isObject(m.file) && typeof m.file.path === 'string',
@@ -346,7 +347,7 @@ class Session {
           case 'prompt': this.#emit('prompt', {}); break;
           case 'running': this.#emit('running', {}); break;
           case 'display': this.#emit('display', { mime: m.mime, bytes: m.bytes }); break;
-          case 'progress': this.#emit('progress', { phase: m.phase, loaded: m.loaded, total: m.total, cached: m.cached }); break;
+          case 'progress': this.#emit('progress', { phase: m.phase, loaded: m.loaded, total: m.total, cached: m.cached, received: m.received }); break;
           case 'stage': this.#emit('stage', m.stage === 'fetch' ? { stage: 'fetch', files: m.files } : { stage: m.stage }); break;
           case 'resolve': this.#answerHook(m); break;
           case 'started': {

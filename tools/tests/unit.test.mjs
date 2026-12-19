@@ -117,11 +117,13 @@ test('a verified descriptor can boot with a mirror function alone', async () => 
 test('direct assets fall back across mirrors and independently verify bytes', async () => {
   const data = new TextEncoder().encode('good');
   const file = { path: 'image.wasm', size: data.length, sha256: await sha256(data), role: 'code' };
+  const seen = [];
   const assets = assetReader({ descriptor: { files: [file] }, sources: [
     { kind: 'base', url: base }, { kind: 'base', url: 'https://replica.example/' },
-  ], fetch: (url) => new Response(url.hostname === 'replica.example' ? data : 'evil'), progress() {} });
+  ], fetch: (url) => new Response(url.hostname === 'replica.example' ? data : 'evil'), progress: ({ loaded, received }) => seen.push([loaded, received[file.path]]) });
   assert.deepEqual(await assets.bytes(file.path), data);
   assert.equal(assets.loaded, data.length);
+  assert.deepEqual(seen, [[4, 4], [0, 0], [4, 4]]);
   const bad = assetReader({ descriptor: { files: [file] }, sources: [{ kind: 'base', url: base }],
     fetch: () => new Response('evil'), progress() {} });
   await assert.rejects(bad.bytes(file.path), { code: 'integrity' });
@@ -514,15 +516,19 @@ test('a session relays well-formed startup stages and refuses malformed ones', a
   };
   const files = [{ path: 'code', size: 1, stored: true }];
   const { session, seen } = open();
+  const progress = { phase: 'fetch', loaded: 3, total: 4, cached: 1, received: { code: 2 } };
+  session.on('progress', (value) => seen.push(value));
+  worker.onmessage({ data: { type: 'progress', ...progress } });
+  assert.deepEqual(seen.splice(0), [progress]);
   worker.onmessage({ data: { type: 'stage', stage: 'fetch', files } });
   worker.onmessage({ data: { type: 'stage', stage: 'instantiate' } });
   worker.onmessage({ data: { type: 'stage', stage: 'place' } });
   assert.deepEqual(seen, [{ stage: 'fetch', files }, { stage: 'instantiate' }, { stage: 'place' }]);
   await session.terminate();
   for (const bad of [{}, { stage: 'other' }, { stage: 'fetch' }, { stage: 'fetch', files: [{ path: 'code', size: -1, stored: true }] },
-    { stage: 'fetch', files: [{ path: 'code', size: 1 }] }]) {
+    { stage: 'fetch', files: [{ path: 'code', size: 1 }] }, { ...progress, received: { code: -1 } }]) {
     const { session, seen } = open();
-    worker.onmessage({ data: { type: 'stage', ...bad } });
+    worker.onmessage({ data: { type: bad.received ? 'progress' : 'stage', ...bad } });
     assert.equal((await session.done).error.code, 'protocol');
     assert.deepEqual(seen, []);
   }
@@ -608,11 +614,11 @@ test('cache misses and corrupt entries recover through the bounded verified read
     const cold = reader();
     assert.deepEqual(await cold.stored([file.path, other.path]), bad ? [file.path] : []);
     assert.deepEqual(await cold.bytes(file.path), part);
-    assert.deepEqual([cold.loaded, cold.cached], [1, 0]);
+    assert.deepEqual([cold.loaded, cold.cached, cold.received], [1, 0, { [file.path]: 1 }]);
     const warm = reader();
     assert.deepEqual(await warm.stored([file.path, other.path]), [file.path]);
     assert.deepEqual(await warm.bytes(file.path), part);
-    assert.deepEqual([warm.loaded, warm.cached], [0, 1]);
+    assert.deepEqual([warm.loaded, warm.cached, warm.received], [0, 1, {}]);
   }
   assert.deepEqual([downloads, deletes], [3, 2]);
 });

@@ -208,11 +208,11 @@ async function start({ spec, sources: rawSources, hooks, options }) {
   mark('probed');
   stage = 'fetch';
   let lastPost = 0, total = descriptor.totalBytes;
-  const progress = ({ loaded, cached }) => {
+  const progress = ({ loaded, cached, received }) => {
     const now = performance.now();
     if (now - lastPost < 100 && loaded + cached < total) return;
     lastPost = now;
-    post({ type: 'progress', phase: 'fetch', loaded: loaded + cached, total, cached });
+    post({ type: 'progress', phase: 'fetch', loaded: loaded + cached, total, cached, received });
   };
   const cacheName = options.cache === false ? null : (options.cache?.name ?? `julia-distribution:${descriptor.name}`);
   const assets = assetReader({ descriptor, sources: mirrors, resolve: resolveHook, cacheName,
@@ -340,7 +340,7 @@ async function start({ spec, sources: rawSources, hooks, options }) {
   };
   const progressTimer = setInterval(() => {
     if (assets.loaded + assets.cached >= total) {
-      post({ type: 'progress', phase: 'start', loaded: total, total, cached: assets.cached });
+      post({ type: 'progress', phase: 'start', loaded: total, total, cached: assets.cached, received: assets.received });
       clearInterval(progressTimer);
     }
   }, 250);
@@ -364,7 +364,7 @@ async function start({ spec, sources: rawSources, hooks, options }) {
   mark('started');
   serverPort = descriptor.features?.server?.port;
   stage = 'run';
-  post({ type: 'progress', phase: 'run', loaded: total, total, cached: assets.cached });
+  post({ type: 'progress', phase: 'run', loaded: total, total, cached: assets.cached, received: assets.received });
   post({ type: 'started', times: { ...times, host: session.times }, downloaded: assets.loaded, cached: assets.cached,
     persistent: session.persist.map((p) => p.stats()) });
   for (const m of pending.splice(0)) handle(m);

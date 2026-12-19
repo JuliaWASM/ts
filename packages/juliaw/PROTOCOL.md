@@ -24,7 +24,7 @@ Both ends check every message on arrival: the `type` must be one the receiver ac
 |---|---|
 | `{type: 'loaded'}` | The worker's modules loaded. |
 | `{type: 'described', descriptor, richDisplay}` | The checked descriptor and the rich display channel (or null). |
-| `{type: 'progress', phase, loaded, total, cached}` | At most every 100 ms while fetching. |
+| `{type: 'progress', phase, loaded, total, cached, received}` | At most every 100 ms while fetching. Decoded bytes; `received` maps a file's path to its bytes from the network. |
 | `{type: 'stage', stage: 'fetch', files}` | Once, after the descriptor and packaging file are read and before the image is requested. `files`: `[{path, size, stored}]` for the packaging file, the image manifest and the carriers, not for other distribution files the launch reads. `stored`: Cache Storage had an entry when startup looked (not verified yet). |
 | `{type: 'stage', stage: 'instantiate'}` | Once, when the image is compiled and verified and its memory is about to be allocated. |
 | `{type: 'stage', stage: 'place'}` | Once, when the memory exists and image data is about to be written into it. Data may still be downloading unless the image was staged. |

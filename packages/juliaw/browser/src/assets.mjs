@@ -137,13 +137,14 @@ class Limiter {
 
 // `sources`: [{kind: 'base', url}] or [{kind: 'hook', index}] in order of
 // preference; `resolve(index, file)` asks the page for a hook's answer:
-// {url} or {stream} or {skip: true}. `progress({loaded, cached})` gets running
-// byte counts. `cacheName`: Cache Storage name, or null.
+// {url} or {stream} or {skip: true}. `progress({loaded, cached, received})` gets running
+// byte counts; `received` splits `loaded` by file. `cacheName`: Cache Storage name, or null.
 export function assetReader({ descriptor, sources, resolve, cacheName, prune, progress, fetch: netFetch, signal }) {
   const files = new Map(descriptor.files.map((f) => [f.path, f]));
   const limiter = new Limiter(PARALLEL);
   const loads = new Map();
   let loaded = 0, cached = 0;
+  const received = {};
   const cache = (async () => {
     if (!cacheName || typeof caches === 'undefined') return null;
     try {
@@ -202,16 +203,22 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
     else if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const hit = localURL && response.headers.get('X-Juliaw-Cache') === 'hit';
     let counted = 0;
+    const count = (n) => {
+      counted += n;
+      if (hit) cached += n;
+      else { loaded += n; received[file.path] = counted; }
+      progress({ loaded, cached, received });
+    };
     let bytes;
     try {
-      bytes = await readBounded(response, { signal, exact: file.size, onChunk: (n) => { counted += n; if (hit) cached += n; else loaded += n; progress({ loaded, cached }); } });
+      bytes = await readBounded(response, { signal, exact: file.size, onChunk: count });
     } catch (error) {
-      if (hit) cached -= counted; else loaded -= counted;
+      count(-counted);
       throw error;
     }
     const digest = await sha256(bytes);
     if (digest !== file.sha256) {
-      if (hit) cached -= bytes.length; else loaded -= bytes.length;
+      count(-counted);
       throw integrityError(`SHA-256 ${digest.slice(0, 12)}…, expected ${file.sha256.slice(0, 12)}…`);
     }
     return bytes;
@@ -224,7 +231,7 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
     signal?.throwIfAborted();
     if (stored) {
       cached += stored.length;
-      progress({ loaded, cached });
+      progress({ loaded, cached, received });
       return stored;
     }
     const attempts = [];
@@ -277,6 +284,7 @@ export function assetReader({ descriptor, sources, resolve, cacheName, prune, pr
     forget(path) { loads.delete(path); },
     get loaded() { return loaded; },
     get cached() { return cached; },
+    get received() { return received; },
   };
 }
 

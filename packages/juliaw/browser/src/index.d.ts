@@ -161,7 +161,15 @@ export interface Options {
 }
 
 export interface Output { fd: 1 | 2; bytes: Bytes; sequence: number }
-export interface Progress { phase: "fetch" | "start" | "run"; loaded: number; total: number; cached: number }
+/** Decoded bytes. `loaded` includes `cached`, the part that came from storage. `received` is the part that came over
+ * the network, by file path. A file whose bytes were lost or did not match goes back to 0 before another attempt. */
+export interface Progress {
+  phase: "fetch" | "start" | "run";
+  loaded: number;
+  total: number;
+  cached: number;
+  received: Record<string, number>;
+}
 /** Startup milestones, each at most once and in this order. A start that fails reports only those it reached.
  * - "fetch": the descriptor and packaging file are read and the image is about to be requested. `files` are the
  *   packaging file, the image manifest and the image's carriers. Other distribution files that the launch or
