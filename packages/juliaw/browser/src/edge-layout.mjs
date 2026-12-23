@@ -1,10 +1,10 @@
 import { validateDescriptor, mirrorBase, isRelativePath, JuliaError } from './descriptor.mjs';
 
 const formats = {
-  code: 'wasm', data: 'wasm', files: 'wasm', packaging: 'json', manifest: 'json', startup: 'jl', notice: 'html',
+  library: 'wasm', 'library-source': 'tgz', code: 'wasm', data: 'wasm', files: 'wasm', packaging: 'json', manifest: 'json', startup: 'jl', notice: 'html',
 };
 
-export const objectTypes = Object.freeze({ wasm: 'application/wasm', json: 'application/json',
+export const objectTypes = Object.freeze({ tgz: 'application/gzip', wasm: 'application/wasm', json: 'application/json',
   jl: 'text/plain', html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css',
   png: 'image/png', woff: 'font/woff', woff2: 'font/woff2' });
 

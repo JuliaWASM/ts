@@ -11,7 +11,7 @@ export const FEATURES = ['jspi', 'memory64', 'table64', 'exnref', 'legacyExcepti
   'sharedMemory', 'isolation'];
 // What every distribution needs from the engine for host contract 1.
 export const HOST_REQUIRES = ['jspi', 'worker', 'crypto', 'wasmCompile'];
-export const ROLES = ['packaging', 'manifest', 'code', 'data', 'files', 'startup', 'notice', 'frontend'];
+export const ROLES = ['packaging', 'manifest', 'code', 'data', 'files', 'startup', 'notice', 'frontend', 'library', 'library-source'];
 
 export class JuliaError extends Error {
   constructor(code, message, fields = {}) {
@@ -114,6 +114,19 @@ export function validateDescriptor(d, host = { contract: HOST_CONTRACT, targets:
   }
   if (!isRelativePath(image.module)) fail('image.module');
   if (!isObject(image.code) || !isSize(image.code.size) || !isHash(image.code.sha256)) fail('image.code');
+  const libraries = image.libraries ?? {};
+  if (!isObject(libraries)) fail('image.libraries');
+  const siblings = image.module.substring(0, image.module.lastIndexOf('/') + 1);
+  for (const [name, path] of Object.entries(libraries)) {
+    if (!/^lib[A-Za-z0-9_]+\.wasm$/.test(name) || path !== siblings + name || byPath.get(path)?.role !== 'library')
+      fail(`image library ${name}`);
+  }
+  if ([...byPath.values()].filter(f => f.role === 'library').length !== Object.keys(libraries).length)
+    fail('unmapped library file');
+  const sources = image.librarySources;
+  if (sources !== undefined && byPath.get(sources)?.role !== 'library-source') fail('image.librarySources');
+  if ([...byPath.values()].filter(f => f.role === 'library-source').length !== Number(sources !== undefined))
+    fail('unmapped library sources');
   const launch = d.launch;
   if (!isObject(launch) || !Array.isArray(launch.args) || launch.args.some((a) => typeof a !== 'string' || a.includes('\0')))
     fail('launch.args');
@@ -161,6 +174,19 @@ export function checkPackaging(d, p) {
     const f = files.get(path);
     if (!f || f.size !== c.size || f.sha256 !== c.sha256) bad(`carrier ${path}`);
   }
+  const libraries = p.libraries ?? {};
+  if (!isObject(libraries) || Object.keys(libraries).length !== Object.keys(d.image.libraries ?? {}).length)
+    bad('library inventory');
+  for (const [name, record] of Object.entries(libraries)) {
+    const f = files.get(d.image.libraries?.[name]);
+    if (!isObject(record) || !f || record.file !== f.path || record.size !== f.size || record.sha256 !== f.sha256)
+      bad(`library ${name}`);
+  }
+  const sources = p.librarySources;
+  const sourceFile = files.get(d.image.librarySources);
+  if (sourceFile ? !isObject(sources) || sources.file !== sourceFile.path ||
+      sources.size !== sourceFile.size || sources.sha256 !== sourceFile.sha256 : sources !== undefined)
+    bad('library sources');
   const inside = (r, what) => {
     const c = p.carriers[r?.file];
     if (!c || !isSize(r.offset) || !isSize(r.length) || r.offset + r.length > c.size) bad(`${what} range`);

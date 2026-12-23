@@ -1,6 +1,6 @@
 // This file is a part of Julia. License is MIT: https://julialang.org/license
 
-import { readJiHeader, verifyDependency, verifyPair, verifyPairSync } from './pkgimage-format.mjs';
+import { verifyDependency, verifyPair, verifyPairSync } from './pkgimage-format.mjs';
 import { Writer, hex, requireImage, unhex, utf8 } from './pkgimage-wire.mjs';
 
 export const leafProfile = {
@@ -57,7 +57,7 @@ export function packageImageSync(input, hash) {
 }
 
 export async function verifiedDependency(parent, runtimeRecord, dependency) {
-  const { manifest, request, runtime } = parent;
+  const { manifest, request } = parent;
   const index = manifest.required.findIndex(dep => dep.cache !== null);
   if (index < 0 && !dependency) return null;
   requireImage(dependency && index >= 0 && manifest.required.filter(dep => dep.cache).length === 1,
@@ -72,16 +72,16 @@ export async function verifiedDependency(parent, runtimeRecord, dependency) {
     expectedRuntime: manifest.runtime, expectedRequest: child.request,
     expectedManifest: dep.cache.manifest, liveProfile: leafProfile });
   requireImage(child.providers.length === 1 && pair.request.graph.length === 1 &&
-    child.required.every(req => req.cache === null) && !readJiHeader(ji, runtime).preferences.length,
+    child.required.every(req => req.cache === null) && pair.preferenceBytes === 0,
     'DEPENDENCY', 'unsupported dependency closure');
   return child.ji.sha256;
 }
 
-function lookupFor(input, { runtime, request, manifest }, dependency = null) {
+function lookupFor(input, { runtime, request, manifest, preferenceBytes }, dependency = null) {
   requireImage(runtime.variant === 'jit' && manifest.providers.length === 1 &&
     (dependency || (request.graph.length === 1 && manifest.required.every(dep => dep.cache === null))),
     'DEPENDENCY', 'expected a verified closure');
-  requireImage(!readJiHeader(input.ji, runtime).preferences.length, 'FLAGS', 'unsupported preference inputs');
+  requireImage(preferenceBytes === 0, 'FLAGS', 'unsupported preference inputs');
   requireImage(input.chunks.length > 0, 'LENGTH', 'no saved code');
   const bytes = project(runtime, manifest, input.chunks);
   const restored = new WeakSet();

@@ -29,6 +29,7 @@
 // a wait that nothing can end is not detected.
 
 import { ExitStatus, environmentBytes } from './kernel.mjs';
+import { libraryNames, bindLibraries } from './dylibs.mjs';
 import { juliaHost, isStackExhaustion } from './julia.mjs';
 import { memoryIs64, link, deliverInterrupts } from './instance.mjs';
 import { hex, imageMarker } from './image-data.mjs';
@@ -104,6 +105,7 @@ export function compileModule(url) {
 }
 
 const splitImages = new WeakMap();
+const sideModules = new WeakMap();
 
 export async function loadImage(url, { verify = true, signal, fetchAsset = globalThis.fetch, digest, identify = false, staging, expectedCode } = {}) {
   const moduleURL = new URL(url, globalThis.location?.href);
@@ -118,6 +120,17 @@ export async function loadImage(url, { verify = true, signal, fetchAsset = globa
       urlIs64(moduleURL, loading, fetchAsset),
     ]);
     ({ imageData } = image);
+    const libraries = await Promise.all(libraryNames(image.module).map(async ({ file, binding }) => {
+      try {
+        const response = await fetchAsset(new URL(file, moduleURL), { signal: loading, cache: 'no-cache' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const [bytes, module] = await Promise.all([response.clone().arrayBuffer(), WebAssembly.compileStreaming(response)]);
+        return { file, binding, module, bytes: new Uint8Array(bytes) };
+      } catch (error) {
+        throw new Error(`${file}: ${error.message}`, { cause: error });
+      }
+    }));
+    if (libraries.length) sideModules.set(image.module, libraries);
     if (imageData) splitImages.set(image.module, imageData);
     return { module: image.module, is64, bootIdentity: image.bootIdentity, bootIdentityError: image.bootIdentityError };
   } finally {
@@ -184,10 +197,14 @@ export async function start({ module, is64, sys, args, env, preopens = [{ host: 
     instance = await WebAssembly.instantiate(module, linked.imports);
     if (instance.exports.memory) onMemory?.(instance.exports.memory);
     await imageData?.initialize(instance);
+    const libraries = sideModules.get(module);
+    if (!libraries && libraryNames(module).length) throw new Error('loadImage() must load the companion libraries');
+    const initializeLibraries = bindLibraries(instance.exports, is64, libraries ?? []);
     linked.attach(instance);
     if (typeof instance.exports._start !== 'function') throw new Error('the module exports no _start function');
     julia.attach(instance, module, linked.moduleName);
     if (engineStack !== null) instance.exports.engine_stack(is64 ? BigInt(engineStack.bytes) : engineStack.bytes);
+    await initializeLibraries();
     signal?.throwIfAborted();
   } catch (e) {
     julia.dispose();

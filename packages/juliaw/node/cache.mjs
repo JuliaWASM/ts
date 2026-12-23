@@ -169,7 +169,7 @@ export async function cacheObject(directory, url, record, { signal, progress, gz
   }
 }
 
-export async function distribution({ dir, mirror, name, signal, progress }) {
+export async function distribution({ dir, mirror, name, signal, progress, includeLibrarySources = false }) {
   await cacheDirectory(dir);
   const directory = await cacheDirectory(join(dir, 'objects'));
   await cacheDirectory(join(dir, 'home'));
@@ -179,6 +179,10 @@ export async function distribution({ dir, mirror, name, signal, progress }) {
   if (descriptor.name !== name || descriptor.version !== pin.version || !descriptor.launch.terminal)
     throw Error(`Expected terminal distribution ${name} ${pin.version}`);
   const files = new Map();
-  for (const file of descriptor.files) files.set(file.path, await get(objectKey(file).key, file, true));
+  for (const file of descriptor.files) {
+    if (file.role !== 'library-source' || includeLibrarySources) {
+      files.set(file.path, await get(objectKey(file).key, file, true));
+    }
+  }
   return { descriptor, files };
 }

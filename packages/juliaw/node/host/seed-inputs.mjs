@@ -20,7 +20,7 @@ async function fileDigest(path) {
 // `args` holds text or byte arrays, `env` is an object of text values or an
 // array of NAME=VALUE byte strings, and `preopens` maps byte-string host
 // directories to byte-string guest paths.
-export async function imageInputKey(moduleBytes, guestArgs, guestEnv, sourceList, preopens) {
+export async function imageInputKey(moduleBytes, guestArgs, guestEnv, sourceList, preopens, libraries = []) {
   const args = guestArgs.map(bytesOf);
   const env = Array.isArray(guestEnv)
     ? Object.fromEntries(guestEnv.map((e) => { const i = e.indexOf('='); return [e.slice(0, i), e.slice(i + 1)]; }))
@@ -60,6 +60,8 @@ export async function imageInputKey(moduleBytes, guestArgs, guestEnv, sourceList
   for (const path of [...guestPaths].sort()) files.push([path, await fileDigest(hostFile(path))]);
   const inputs = [options, args.slice(separator + 1), Object.entries(env).sort(), files,
     heap === undefined ? null : await fileDigest(hostFile(posix.resolve(cwd, heap)))];
+  for (const { file, bytes } of libraries)
+    inputs.push([file, createHash('sha256').update(bytes).digest('hex')]);
   const moduleDigest = createHash('sha256').update(moduleBytes).digest();
   return createHash('sha256').update('Julia WASI image inputs\0').update(moduleDigest)
     .update(JSON.stringify(inputs)).digest();

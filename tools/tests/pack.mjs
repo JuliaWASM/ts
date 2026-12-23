@@ -18,7 +18,7 @@ try {
   const expected = [
     [...common, 'NOTICE.md', 'PROTOCOL.md', 'bin/julia-distribution.mjs',
       'bin/juliaw.mjs', 'node/cache.mjs', 'node/launch.mjs',
-      ...['HOST.json', 'LICENSE.md', 'image-data-node.mjs', 'image-data.mjs', 'instance.mjs', 'julia.mjs',
+      ...['HOST.json', 'LICENSE.md', 'dylibs.mjs', 'image-data-node.mjs', 'image-data.mjs', 'instance.mjs', 'julia.mjs',
         'kernel.mjs', 'launcher.sh', 'node.mjs', 'run.mjs', 'seed-inputs.mjs', 'wasi.mjs'].map((file) => 'node/host/' + file),
       'browser/cdn-loader.js', 'browser/cdn-worker.mjs',
       ...kitFiles.map((file) => 'browser/' + file),

@@ -148,6 +148,14 @@
     "module": {
      "type": "string"
     },
+    "libraries": {
+     "type": "object",
+     "propertyNames": { "pattern": "^lib[A-Za-z0-9_]+[.]wasm$" },
+     "additionalProperties": { "type": "string" }
+    },
+    "librarySources": {
+     "type": "string"
+    },
     "code": {
      "type": "object",
      "required": [
@@ -480,7 +488,9 @@
        "files",
        "startup",
        "notice",
-       "frontend"
+       "frontend",
+       "library",
+       "library-source"
       ]
      }
     },

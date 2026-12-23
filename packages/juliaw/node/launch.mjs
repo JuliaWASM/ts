@@ -21,6 +21,7 @@ function unpack({ descriptor, files }, config, run) {
   const slice = ({ file, offset, length }) => files.get(file).subarray(offset, offset + length);
   for (const piece of p.code.pieces) appendFileSync(module, slice(piece));
   writeFileSync(module + '.data.json', files.get(p.manifest));
+  for (const { file } of Object.values(p.libraries ?? {})) writeFileSync(join(run, file), files.get(file));
   for (const { name } of manifest.chunks) writeFileSync(join(dirname(module), name), slice(p.chunks[name]));
 
   for (const dir of [...config.dirs, '/work']) mkdirSync(join(root, dir), { recursive: true, mode: 0o700 });
