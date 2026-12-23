@@ -186,6 +186,15 @@ async function build(sourcePath, { image, frontend, out, link }) {
     const f = await add(path, roles.get(path) ?? die(`${path}: carrier with no role`));
     if (f.size !== c.size || f.sha256 !== c.sha256) die(`${path}: does not match packaging.json`);
   }
+  const libraries = {};
+  async function addPackageFile(record, role) {
+    const f = await add(record.file, role);
+    if (f.size !== record.size || f.sha256 !== record.sha256) die(`${record.file}: does not match packaging.json`);
+    return f.path;
+  }
+  for (const [name, record] of Object.entries(packaging.libraries ?? {}))
+    libraries[name] = await addPackageFile(record, 'library');
+  const librarySources = packaging.librarySources && await addPackageFile(packaging.librarySources, 'library-source');
   // Ranges inside carriers carry their own digests: check them too.
   for (const p of [...packaging.code.pieces, ...packaging.fs.parts]) {
     if (sha256(readRange(join(image, p.file), p.offset, p.length)) !== p.sha256) die(`${p.file}: range digest mismatch`);
@@ -286,6 +295,8 @@ async function build(sourcePath, { image, frontend, out, link }) {
     memory: { initialPages: manifest.initial_pages, maximumPages: prefix.memory.max },
     imports: { count: prefix.imports.length, modules: importModules, sha256: sha256(prefix.imports.join('\n')) },
     image: { format: 'split-packaged/1', packaging: packagingPath, manifest: packaging.manifest, module: packaging.module,
+      ...(Object.keys(libraries).length ? { libraries } : {}),
+      ...(librarySources ? { librarySources } : {}),
       code: { size: packaging.code.size, sha256: packaging.code.sha256 } },
     launch, ...(environments.length ? { environments } : {}), features, notices,
     ...(src.protocols ? { protocols: src.protocols } : {}),
@@ -338,8 +349,8 @@ async function stage(dir, dest, { gzip, brotli, link }) {
   for (const f of [{ path: 'distribution.json' }, ...d.files]) {
     const to = join(dest, f.path);
     place(join(dir, f.path), to, link);
-    if (gzip) await pipeline(createReadStream(to), createGzip({ level: 9 }), createWriteStream(to + '.gz'));
-    if (brotli) await pipeline(createReadStream(to), createBrotliCompress({ params: { [zlib.BROTLI_PARAM_QUALITY]: 9 } }),
+    if (gzip && !to.endsWith('.tgz')) await pipeline(createReadStream(to), createGzip({ level: 9 }), createWriteStream(to + '.gz'));
+    if (brotli && !to.endsWith('.tgz')) await pipeline(createReadStream(to), createBrotliCompress({ params: { [zlib.BROTLI_PARAM_QUALITY]: 9 } }),
       createWriteStream(to + '.br'));
   }
   console.log(`staged ${d.files.length + 1} files in ${dest}${gzip ? ' with .gz' : ''}${brotli ? ' with .br' : ''}`);

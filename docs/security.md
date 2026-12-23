@@ -14,7 +14,7 @@ Replace the loader tag in the [plain HTML example](sites.md#plain-html) with thi
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/npm/@julialang/juliaw@0.2.4/browser/juliaw.js"
-        integrity="sha256-yGUrML43wkvuPKfAWzFVYgw9Oki2sFTRPQ/jdnZQKxQ=" crossorigin="anonymous"></script>
+        integrity="sha256-y7rQy8tDV4bpzq4/4jCjMFHnsnpuade36DI4Qo6PvTA=" crossorigin="anonymous"></script>
 ```
 
 The browser checks `juliaw.js` with Subresource Integrity (SRI). That file supplies the integrity hash for `cdn-loader.js`, which includes the release catalogue and the size and SHA-256 of `cdn-worker.mjs`. The loader fetches the worker without credentials or redirects, checks the bytes, then runs those exact bytes as a blob. The worker has no imports. The loader verifies the distribution descriptor and the worker verifies each file by size and SHA-256, including cached bytes.

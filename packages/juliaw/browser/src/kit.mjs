@@ -130,7 +130,7 @@ export function delivery(moduleURL, pageOrigin, options) {
   return { scope: new URL('../', url) };
 }
 
-const workerPin = {"size":211057,"sha256":"41154c2f308fe66f3fba6008b49b822f97327c13ac1de8b1d06c9cd2f39577ba"};
+const workerPin = {"size":221578,"sha256":"cae60ad0a540a16ff5bacaa7f4b9aefbdf2cd68036e88b6f9e1abcac17c7e427"};
 
 async function verifiedWorker(scope, signal) {
   const url = new URL('cdn-worker.mjs', scope);
@@ -203,41 +203,45 @@ export async function prepareDistribution(options = {}) {
     const sessionOptions = Object.freeze(url ? { distribution: pin, mirror: base.href, cache, worker } :
       { distribution: descriptor, mirror, cache, worker });
     const offline = site.assetBase(scope, { ...selected, assets: 'cache-only' });
-    const records = [{ path: 'distribution.json', size: pin.size }, ...descriptor.files];
+    const records = [{ path: 'distribution.json', size: pin.size },
+      ...descriptor.files.filter(file => file.role !== 'library-source')];
+    const source = descriptor.files.find(file => file.role === 'library-source');
+    const offlineRecords = includeLibrarySources => includeLibrarySources && source ? [...records, source] : records;
     let released = false;
     function requireOfflineSupport() {
       if (released) throw loadError('closed', 'This preparation handle has been released.');
       if (!url) throw loadError('unsupported', 'Saving the page offline requires a self-hosted service worker.');
     }
-    async function offlineStatus() {
+    async function offlineStatus({ includeLibrarySources = false } = {}) {
       requireOfflineSupport();
       const status = await localFetch(new URL(site.namespace + 'shell', scope));
       if (!status.ok) throw loadError('storage', 'The controlling service worker could not check the offline shell.');
       const missing = await status.json();
       let bytes = 0;
-      for (const file of records) {
+      for (const file of offlineRecords(includeLibrarySources)) {
         const response = await localFetch(new URL(file.path, offline), { method: 'HEAD' });
         if (response.ok && response.headers.get('X-Juliaw-Cache') === 'hit') bytes += file.size;
         else missing.push(file.path);
       }
       return { complete: missing.length === 0, bytes, missing };
     }
-    async function saveOffline({ signal: abort } = {}) {
+    async function saveOffline({ signal: abort, includeLibrarySources = false } = {}) {
       requireOfflineSupport();
       const saving = deadline(abort, 600000);
+      const files = offlineRecords(includeLibrarySources);
       try {
         saving.throwIfAborted();
         navigator.storage?.persist?.().catch(() => false);
         if (selected.assets === 'online') {
           const shell = await localFetch(new URL(site.namespace + 'shell', scope), { method: 'POST', signal: saving });
           if (!shell.ok) throw loadError('storage', 'Could not save the offline shell.');
-          const info = await wait(offlineStatus(), saving);
+          const info = await wait(offlineStatus({ includeLibrarySources }), saving);
           const storage = await wait(navigator.storage?.estimate?.().catch(() => null), saving);
-          const missingBytes = records.reduce((sum, file) => sum + file.size, 0) - info.bytes;
+          const missingBytes = files.reduce((sum, file) => sum + file.size, 0) - info.bytes;
           if (storage?.quota !== undefined && storage.quota - storage.usage < missingBytes) {
             throw loadError('storage', 'Storage quota is too small to save this release.');
           }
-          for (const file of records.filter(({ path }) => info.missing.includes(path))) {
+          for (const file of files.filter(({ path }) => info.missing.includes(path))) {
             const fileURL = new URL(file.path, base);
             const response = await localFetch(fileURL, { method: 'HEAD', signal: saving });
             checkKitResponse(response, fileURL);
@@ -246,7 +250,7 @@ export async function prepareDistribution(options = {}) {
             }
           }
         }
-        const status = await wait(offlineStatus(), saving);
+        const status = await wait(offlineStatus({ includeLibrarySources }), saving);
         if (!status.complete) throw loadError('storage', `Offline save is incomplete: ${status.missing.join(', ')}`);
       } catch (error) { throw asLoadError(error, saving); }
     }

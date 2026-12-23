@@ -88,6 +88,7 @@ import { pathToFileURL } from 'node:url';
 import process from 'node:process';
 
 import { ExitStatus, SIG, SIGNAL_EXIT_GRACE, byteString, byteText, stringBytes, environmentBytes } from './kernel.mjs';
+import { compileLibraries, bindLibraries } from './dylibs.mjs';
 import { nodeSystem } from './node.mjs';
 import { juliaHost, isStackExhaustion } from './julia.mjs';
 import { memoryIs64 as memoryType, link, guestPath, deliverInterrupts } from './instance.mjs';
@@ -110,11 +111,17 @@ export const memoryIs64 = (bytes) => memoryType(bytes) === true;
 // above 2 the host keeps for itself, which no child is given. dispose() releases
 // everything the instance holds at the host (see the header for children);
 // if instantiation fails, what it had opened is released before it throws.
+function companions(module, moduleFile) {
+  return compileLibraries(module, file => {
+    if (!moduleFile) throw new Error('moduleFile is required to resolve libraries');
+    return readFileSync(posix.join(posix.dirname(moduleFile), file));
+  });
+}
+
 export function instantiate(bytes, { args, env, moduleName = null, hostExtra = {}, extra = {}, trace = false,
   preopens = [{ host: '/', guest: '/' }], processes = true, installCode = true, inherited = [], self = null,
-  held = [], imageKey = null, imageData = null, packageImage = null }) {
+  held = [], moduleFile = null, module = new WebAssembly.Module(bytes), libraries = null, imageKey = null, imageData = null, packageImage = null }) {
   const is64 = memoryIs64(bytes);
-  const module = new WebAssembly.Module(bytes);
   const marker = imageMarker(module);
   if (marker !== null) {
     new SplitImageSections().scan(bytes);
@@ -129,17 +136,18 @@ export function instantiate(bytes, { args, env, moduleName = null, hostExtra = {
   const log = trace ? (line) => process.stderr.write(`[host] ${line}\n`) : null;
   const linked = link(module, { args, env, moduleName, hostExtra, extra, preopens, processes, installCode,
     inherited, is64, sys, packageImage, trace: log });
-  let instance;
+  let instance, initializeLibraries;
   try {
     instance = new WebAssembly.Instance(module, linked.imports);
     imageData?.initialize(instance);
+    initializeLibraries = bindLibraries(instance.exports, is64, libraries ?? companions(module, moduleFile));
+    linked.attach(instance);
   } catch (e) {
     linked.dispose();
     throw e;
   }
-  linked.attach(instance);
   const { kernel, host, dispose } = linked;
-  return { instance, module, kernel, sys, is64, moduleName: linked.moduleName, host, dispose };
+  return { initializeLibraries, instance, module, kernel, sys, is64, moduleName: linked.moduleName, host, dispose };
 }
 
 const USAGE = 'usage: run.mjs [--dir=HOST[::GUEST]]... [--allow-processes] [--host-env] [--env=NAME[=VALUE]]...\n'
@@ -388,7 +396,9 @@ async function main(argv) {
     // page tables of what it holds.
     let bytes = readFileSync(moduleFile);
     const args = [command, ...(control === null ? argv.slice(1) : control.args.map(stringBytes))];
-    const imageKey = reproducibleSeed ? await imageInputKey(bytes, args, guestEnv ?? env, imageSources, mapped) : null;
+    const module = new WebAssembly.Module(bytes);
+    const libraries = companions(module, moduleFile);
+    const imageKey = reproducibleSeed ? await imageInputKey(bytes, args, guestEnv ?? env, imageSources, mapped, libraries) : null;
     let packageImage = null;
     if (packageOption && !imageData && !reproducibleSeed) {
       // Only a restore allowed by Julia's parsed options issues io(47).
@@ -413,7 +423,7 @@ async function main(argv) {
       args, env: guestEnv ?? env, moduleName, trace, preopens, inherited, self,
       processes: trusted || allowProcesses, hostExtra: julia.imports,
       held: controlFd === null ? [] : [controlFd],
-      imageKey, imageData, packageImage,
+      module, libraries, moduleFile, imageKey, imageData, packageImage,
     });
     bytes = null;
     inst.kernel.signalExitGrace = signalExitGrace;
@@ -442,6 +452,7 @@ async function main(argv) {
   }
   try {
     julia.attach(instance, inst.module, inst.moduleName);
+    await inst.initializeLibraries();
   } catch (e) {
     process.stderr.write(`host: ${e.message}\n`);
     inst.dispose();

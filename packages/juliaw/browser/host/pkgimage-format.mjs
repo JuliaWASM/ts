@@ -118,7 +118,8 @@ function runtime(value) {
     'VERSION', 'unsupported runtime ABI version');
 
   fields(value.jiAbi, 'version', 'os', 'arch', 'juliaVersion', 'gc', 'branch', 'commit');
-  uint(value.jiAbi.version, 65535, 1);
+  requireImage([18, 19].includes(value.jiAbi.version), 'VERSION', 'expected .ji format 18 or 19');
+  requireImage(value.jiAbi.version === 18 || value.julia === value.jiAbi.commit, 'JI', 'inconsistent Julia revision');
   token(value.jiAbi.os);
   token(value.jiAbi.arch);
   token(value.jiAbi.juliaVersion);
@@ -167,10 +168,10 @@ function runtime(value) {
   }
 }
 
-function dataProfile(value) {
+function dataProfile(value, allowTargets = false) {
   fields(value, 'cacheFlags', 'coverage', 'syntax');
   uint(value.cacheFlags, 255);
-  requireImage((value.cacheFlags & 1) === 0 && ((value.cacheFlags >> 3) & 3) !== 3,
+  requireImage((allowTargets || (value.cacheFlags & 1) === 0) && ((value.cacheFlags >> 3) & 3) !== 3,
     'FLAGS', 'v1 requires standalone cache flags with known bounds policy');
   uint(value.coverage, 2);
   uint(value.syntax, 255);
@@ -451,15 +452,6 @@ function* checkRuntime({ record, expectedRuntime, code, imageData }) {
   return r;
 }
 
-function cstring(r) {
-  const rest = r.bytes.subarray(r.pos, r.pos + 257);
-  const n = rest.indexOf(0);
-  requireImage(n >= 0, 'JI', 'missing or oversized .ji ABI string');
-  const result = string(r.take(n));
-  r.u8();
-  return result;
-}
-
 function readModules(r, providerHigh = null) {
   const ids = [];
   for (let size; (size = r.u32()) !== 0;) {
@@ -477,30 +469,88 @@ function readModules(r, providerHigh = null) {
   return ids;
 }
 
+function cstring(r) {
+  const end = r.bytes.subarray(r.pos, r.pos + 257).indexOf(0);
+  requireImage(end >= 0, 'JI', 'missing or oversized .ji ABI string');
+  const value = string(r.take(end));
+  r.u8();
+  return value;
+}
+
+function readJiEnvelope(file, { jiAbi: abi, target }, format) {
+  const fixed = format === 19 ? new Reader(file.take(384)) : file;
+  fixed.expect(jiMagic, 'JI');
+  requireImage(fixed.u16() === format && fixed.u16() === 0xfeff &&
+    fixed.u8() * 8 === target.pointerBits, 'JI', '.ji ABI mismatch');
+  if (format === 18) {
+    requireImage(cstring(file) === abi.os && cstring(file) === abi.arch &&
+      cstring(file) === abi.juliaVersion && cstring(file) === abi.gc, 'JI', '.ji ABI mismatch');
+    requireImage(file.u32() === 1, 'JI', '.ji must be standalone incremental data');
+    requireImage(cstring(file) === abi.branch && cstring(file) === abi.commit,
+      'JI', '.ji build revision mismatch');
+    const high = file.u32().toString(16).padStart(16, '0');
+    const start = file.u64(), end = file.u64();
+    requireImage(start < end && end <= BigInt(file.bytes.length), 'LENGTH', 'bad .ji data offsets');
+    requireImage(start >= BigInt(file.pos) && start <= BigInt(limits.jiHeader), 'LIMIT', '.ji header out of range');
+    return { high, end, header: new Reader(file.take(Number(start) - file.pos)) };
+  }
+  requireImage(fixed.u8() === 0 && fixed.u16() === 384, 'JI', '.ji ABI mismatch');
+  requireImage(fixed.u32() === 1, 'JI', '.ji must be standalone incremental data');
+  const high = fixed.u32().toString(16).padStart(16, '0');
+  const compat = utf8([abi.os, abi.arch, abi.juliaVersion, abi.gc, abi.commit].join(';'));
+  requireImage(compat.length < 128, 'JI', '.ji compatibility string too long');
+  fixed.expect(compat, 'JI');
+  fixed.expect(new Uint8Array(128 - compat.length), 'JI');
+  fixed.u64(); // preferred base
+  const start = fixed.u64(), size = fixed.u64(), heap = fixed.u64(), pointerFree = fixed.u64();
+  requireImage(start >= 384n && start <= BigInt(file.bytes.length) && start % 64n === 0n &&
+    size <= BigInt(file.bytes.length) - start && heap > 0n && heap <= size && pointerFree <= heap,
+    'LENGTH', 'bad .ji payload bounds');
+  requireImage(start <= BigInt(limits.jiHeader), 'LIMIT', '.ji header out of range');
+  fixed.take(32); // gvar count, worlds and gensym counter
+  while (fixed.left) {
+    const offset = fixed.u64(), length = fixed.u64();
+    requireImage(offset >= heap && offset <= size && length <= size - offset,
+      'LENGTH', 'bad .ji section bounds');
+  }
+  return { high, end: start + size, header: new Reader(file.take(Number(start) - 384)) };
+}
+
+function checkJiTail(file, end, source) {
+  // The final two CRC words cannot supply a missing source terminator.
+  const footer = file.bytes.length - 8;
+  requireImage(end <= BigInt(footer), 'LENGTH', 'missing .ji footer');
+  if (source === 0n) {
+    requireImage(end === BigInt(footer), 'LENGTH', 'unexpected .ji source data');
+    return;
+  }
+  requireImage(source === end, 'LENGTH', 'bad .ji source position');
+  const records = new Reader(file.bytes.subarray(Number(source), footer));
+  for (let i = 0, name; (name = records.u32()) !== 0; ++i) {
+    requireImage(i < limits.jiFiles, 'LIMIT', 'too many .ji source files');
+    records.take(name);
+    records.take(Number(records.u64()));
+  }
+  records.finish();
+}
+
 // Julia remains responsible for checksums, staleness and deserialization.
 export function readJiHeader(bytes, r) {
   const file = new Reader(bytes);
   requireImage(file.left <= limits.ji, 'LIMIT', '.ji too large');
-  file.expect(jiMagic, 'JI');
-  requireImage(file.u16() === r.jiAbi.version && file.u16() === 0xfeff &&
-    file.u8() * 8 === r.target.pointerBits && cstring(file) === r.jiAbi.os &&
-    cstring(file) === r.jiAbi.arch && cstring(file) === r.jiAbi.juliaVersion &&
-    cstring(file) === r.jiAbi.gc, 'JI', '.ji ABI mismatch');
-  requireImage(file.u32() === 1, 'JI', '.ji must be standalone incremental data');
-  requireImage(cstring(file) === r.jiAbi.branch && cstring(file) === r.jiAbi.commit,
-    'JI', '.ji build revision mismatch');
-  const high = file.u32().toString(16).padStart(16, '0');
-  const dataStart = file.u64(), dataEnd = file.u64();
-  requireImage(dataStart < dataEnd && dataEnd <= BigInt(bytes.length), 'LENGTH', 'bad .ji data offsets');
-  requireImage(dataStart >= BigInt(file.pos) && dataStart <= BigInt(limits.jiHeader), 'LIMIT', '.ji header out of range');
-  const header = new Reader(bytes.subarray(file.pos, Number(dataStart)));
+  const format = r.jiAbi.version;
+  requireImage(format === 18 || format === 19, 'VERSION', 'expected .ji format 18 or 19');
+  const { high, end, header } = readJiEnvelope(file, r, format);
   const flags = { cacheFlags: header.u8(), coverage: header.u8(), syntax: header.u8() };
-  dataProfile(flags);
+  // A standalone native cache can retain the split producer's target list.
+  const targeted = (flags.cacheFlags & 1) !== 0;
+  dataProfile(flags, format === 19 && r.jiAbi.os !== 'WASI');
   const providers = readModules(header, high);
   requireImage(providers.length > 0, 'JI', 'missing .ji providers');
 
-  const dependencyBytes = header.u64();
-  requireImage(dependencyBytes <= BigInt(header.left), 'LENGTH', 'truncated .ji dependency block');
+  const dependencyBytes = header.u64() - (format === 19 ? 8n : 0n);
+  requireImage(dependencyBytes >= 0n && dependencyBytes <= BigInt(header.left),
+    'LENGTH', 'bad .ji dependency block length');
   const deps = new Reader(header.take(Number(dependencyBytes)));
   for (let i = 0, size; (size = deps.u32()) !== 0; ++i) {
     requireImage(i < limits.jiFiles, 'LIMIT', 'too many .ji file dependencies');
@@ -513,10 +563,15 @@ export function readJiHeader(bytes, r) {
     }
   }
   const preferences = deps.take(deps.u32());
-  deps.u64(); // source-text position
+  const source = format === 18 ? deps.u64() : end;
   deps.finish();
   const required = readModules(header);
-  requireImage(header.u32() === 0, 'JI', '.ji clone targets must be empty');
+  const clones = header.take(header.u32());
+  requireImage(targeted === (clones.length !== 0), 'JI', 'inconsistent .ji clone targets');
+  if (format === 19) {
+    requireImage(header.left < 128 && header.take(header.left).every(b => b === 0), 'JI', 'bad .ji padding');
+  }
+  checkJiTail(file, end, source);
   return { flags, providers, required, preferences };
 }
 
@@ -579,7 +634,7 @@ function* checkDataPair({ runtimeRecord, requestRecord, manifestRecord, expected
     'DEPENDENCY', '.ji dependency order or ID mismatch');
   requireImage(sameFlags(m.profile.ji, header.flags), 'FLAGS', '.ji header flags mismatch');
   requireImage((yield header.preferences) === m.preferences, 'HASH', '.ji preferences hash mismatch');
-  return { runtime: r, request: k, manifest: m };
+  return { runtime: r, request: k, manifest: m, preferenceBytes: header.preferences.length };
 }
 
 export function verifyPair({ digest, ...input }) {
@@ -587,7 +642,7 @@ export function verifyPair({ digest, ...input }) {
 }
 
 function* checkPair({ liveProfile, chunks, ...data }) {
-  const { runtime: r, request: k, manifest: m } = yield* checkDataPair(data);
+  const { runtime: r, request: k, manifest: m, preferenceBytes } = yield* checkDataPair(data);
   profile(liveProfile);
   requireImage(sameProfile(m.profile, liveProfile), 'FLAGS', 'exact code profile mismatch');
   requireImage(m.chunks.length === 0 || r.identityAbi === identityAbiV1,
@@ -612,7 +667,7 @@ function* checkPair({ liveProfile, chunks, ...data }) {
     }
     decoded.push(c);
   }
-  return { runtime: r, request: k, manifest: m, chunks: decoded };
+  return { runtime: r, request: k, manifest: m, preferenceBytes, chunks: decoded };
 }
 
 export function verifyDependency(parent, index, dependencyRecord, dependencyRequestRecord) {

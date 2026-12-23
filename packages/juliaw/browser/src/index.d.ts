@@ -5,7 +5,7 @@ export type Feature = "jspi" | "memory64" | "table64" | "exnref" | "legacyExcept
   | "referenceTypes" | "tailCall" | "worker" | "moduleWorker" | "crypto" | "wasmCompile" | "cacheStorage"
   | "indexedDB" | "sharedMemory" | "isolation";
 
-export type FileRole = "packaging" | "manifest" | "code" | "data" | "files" | "startup" | "notice" | "frontend";
+export type FileRole = "packaging" | "manifest" | "code" | "data" | "files" | "startup" | "notice" | "frontend" | "library" | "library-source";
 
 /** A file of a distribution, named relative to any mirror's base URL. */
 export interface DistributionFile {
@@ -35,6 +35,8 @@ export interface Descriptor {
     manifest: string;
     module: string;
     code: { size: number; sha256: string };
+    libraries?: Record<string, string>;
+    librarySources?: string;
   };
   launch: {
     args: string[];
@@ -273,8 +275,8 @@ export interface Prepared {
   readonly descriptor: Descriptor
   readonly pin: Readonly<Required<Pin>>
   readonly options: Readonly<Pick<Options, "distribution" | "mirror" | "cache" | "worker">>
-  offlineStatus(): Promise<{ complete: boolean; bytes: number; missing: readonly string[] }>
-  saveOffline(options?: { signal?: AbortSignal }): Promise<void>
+  offlineStatus(options?: { includeLibrarySources?: boolean }): Promise<{ complete: boolean; bytes: number; missing: readonly string[] }>
+  saveOffline(options?: { signal?: AbortSignal; includeLibrarySources?: boolean }): Promise<void>
   release(): Promise<void>
 }
 export interface Running {

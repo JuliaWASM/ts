@@ -13,6 +13,7 @@ const usage = `Usage: juliaw [--distribution julia-repl] [--mirror URL] [--dir D
   --mirror URL          Distribution mirror (default: ${defaultMirror})
   --dir DIR             Cache and guest home (default: $XDG_CACHE_HOME/juliaw or ~/.cache/juliaw)
   --pkg-server URL      Enable guest GET and HEAD requests to this package server only
+  --include-library-sources  Also cache the rebuild kit
   -h, --help            Show this help
 
 Julia can read and write the current directory at /work. Use Ctrl-D or exit() to quit.`;
@@ -23,7 +24,7 @@ async function main(argv) {
     distribution: { type: 'string', default: defaultDistribution },
     mirror: { type: 'string', default: defaultMirror },
     dir: { type: 'string', default: join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'juliaw') },
-    'pkg-server': { type: 'string' }, help: { type: 'boolean', short: 'h' },
+    'pkg-server': { type: 'string' }, 'include-library-sources': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) { console.log(usage); return 0; }
   if (Number(process.versions.node.split('.')[0]) < 24 || typeof WebAssembly.promising !== 'function' ||
@@ -44,7 +45,7 @@ async function main(argv) {
   for (const name of signals) process.on(name, stop);
   let code;
   try {
-    const image = await distribution({ name, dir, mirror, signal,
+    const image = await distribution({ name, dir, mirror, signal, includeLibrarySources: values['include-library-sources'],
       progress: (file) => console.error(`juliaw: downloading ${file.path ?? 'distribution.json'} (${file.size} bytes)`) });
     signal.throwIfAborted();
     code = await launch(image, { dir, args, server, signal });

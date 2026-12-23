@@ -1,6 +1,7 @@
 export const kitFiles = [
   "host/abi.mjs",
   "host/code-install.mjs",
+  "host/dylibs.mjs",
   "host/engine-stack.mjs",
   "host/http.mjs",
   "host/idbfs.mjs",

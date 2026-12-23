@@ -222,13 +222,15 @@ async function start({ spec, sources: rawSources, hooks, options }) {
   try { packaging = JSON.parse(new TextDecoder().decode(await assets.bytes(descriptor.image.packaging))); }
   catch (e) { if (e instanceof JuliaError) throw e; throw new JuliaError('integrity', `packaging: ${e.message}`, { stage: 'verify' }); }
   checkPackaging(descriptor, packaging);
-  // Everything not loaded by the image is skipped from the progress total.
-  total = Object.values(packaging.carriers).reduce((n, c) => n + c.size, 0) +
-    descriptor.files.find((f) => f.path === descriptor.image.packaging).size +
-    descriptor.files.find((f) => f.path === descriptor.image.manifest).size;
+  const bootPaths = [descriptor.image.packaging, descriptor.image.manifest,
+    ...Object.keys(packaging.carriers), ...Object.values(descriptor.image.libraries ?? {})];
+  const records = new Map(descriptor.files.map(file => [file.path, file]));
+  const bootRecords = bootPaths.map(path => records.get(path));
+  total = bootRecords.reduce((n, file) => n + file.size, 0);
   const isStored = new Set(await stored);
-  post({ type: 'stage', stage: 'fetch', files: [descriptor.image.packaging, descriptor.image.manifest, ...Object.keys(packaging.carriers)]
-    .map((path) => ({ path, size: descriptor.files.find((f) => f.path === path).size, stored: isStored.has(path) })) });
+  post({ type: 'stage', stage: 'fetch', files: bootRecords.map(({ path, size }) => ({
+    path, size, stored: isStored.has(path),
+  })) });
   mark('packaging');
 
   const stageImage = spec.kind === 'pin' && canStageImage(packaging, options.imageStagingBytes);
@@ -282,6 +284,8 @@ async function start({ spec, sources: rawSources, hooks, options }) {
     if (url === manifestURL) return new Response(await assets.bytes(packaging.manifest));
     if (url.startsWith(imageDir)) {
       const name = decodeURIComponent(url.slice(imageDir.length));
+      const library = Object.hasOwn(packaging.libraries ?? {}, name) ? packaging.libraries[name] : null;
+      if (library) return new Response(await assets.bytes(library.file), { headers: { 'content-type': 'application/wasm' } });
       const chunk = Object.hasOwn(packaging.chunks, name) ? packaging.chunks[name] : null;
       if (chunk) return new Response(await chunkBytes(chunk));
     }

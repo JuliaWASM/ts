@@ -34,7 +34,7 @@ function overlaps(a, b) {
   return a.byteOffset < b.byteOffset + b.byteLength && b.byteOffset < a.byteOffset + a.byteLength;
 }
 
-class ModuleReader {
+export class ModuleReader {
   constructor(view) {
     this.view = view;
     this.pos = 0;

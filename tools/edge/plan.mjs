@@ -78,6 +78,7 @@ export async function planVariants(plan, directory) {
   let decoded = 0, saved = 0;
   for (const row of plan.objects) {
     decoded += row.size;
+    if (row.type === 'application/gzip') continue;
     const key = row.key + '.gz';
     const file = join(directory, key.split('/').at(-1));
     await pipeline(createReadStream(row.file), createGzip({ level: 6 }), createWriteStream(file, { flags: 'wx' }));
